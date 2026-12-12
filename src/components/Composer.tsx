@@ -282,6 +282,9 @@ export function Composer({ room, events }: ComposerProps) {
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = 'auto';
+    // A hidden composer (the chat pane while a phone shows the chat list) measures 0: keep the
+    // natural one-row height instead of collapsing the field to nothing
+    if (el.scrollHeight === 0) return;
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
   }, [text]);
 

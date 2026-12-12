@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type DragEvent, type ReactNode } from 'react';
 import { ArrowLeft, MessageCircle, Upload } from 'lucide-react';
-import { useChatStore } from './store/useChatStore';
+import { PHONE_LAYOUT_QUERY, useChatStore } from './store/useChatStore';
 import { readAudioDuration, readImageDimensions, readVideoMetadata } from './services/matrixMedia';
 import { getLastEventPreview } from './utils/format';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -153,6 +153,7 @@ export function App() {
   const setShortcutsOpen = useChatStore((s) => s.setShortcutsOpen);
   const setAddToSpaceTarget = useChatStore((s) => s.setAddToSpaceTarget);
   const setRoomLinkTarget = useChatStore((s) => s.setRoomLinkTarget);
+  const setMobileView = useChatStore((s) => s.setMobileView);
   const setSession = useChatStore((s) => s.setSession);
   const stageAttachments = useChatStore((s) => s.stageAttachments);
   const clearPendingAttachments = useChatStore((s) => s.clearPendingAttachments);
@@ -235,6 +236,20 @@ export function App() {
         showToast(err instanceof Error ? err.message : 'Matrix SSO sign-in failed');
       });
   }, [setSession, setLoginModalOpen, showToast]);
+
+  // On a phone an open chat gets its own history entry, so the iOS swipe-back gesture and the
+  // Android back button return to the chat list instead of leaving the app
+  useEffect(() => {
+    if (mobileView !== 'chat' || !window.matchMedia(PHONE_LAYOUT_QUERY).matches) return;
+    window.history.pushState({ neogramChat: true }, '');
+    const onPopState = () => setMobileView('list');
+    window.addEventListener('popstate', onPopState);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      // The chat was left another way (the back arrow in its header): drop the entry made for it
+      if ((window.history.state as { neogramChat?: boolean } | null)?.neogramChat) window.history.back();
+    };
+  }, [mobileView, setMobileView]);
 
   // Global keyboard shortcuts (Cmd/Ctrl+K for global search, Cmd/Ctrl+F for in-chat search, Esc to dismiss overlays)
   useEffect(() => {

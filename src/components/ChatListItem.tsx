@@ -1,6 +1,7 @@
 import type { MouseEvent } from 'react';
 import { Cable, Lock, Pin, VolumeX } from 'lucide-react';
 import { useChatStore } from '../store/useChatStore';
+import { useLongPress } from '../hooks/useLongPress';
 import type { MatrixRoom, MatrixTimelineEvent } from '../types/matrix';
 import { findDmPeerId } from '../utils/bridgedAccounts';
 import { formatChatListTime, getLastEventPreview } from '../utils/format';
@@ -60,6 +61,7 @@ function ChatRow({ room, lastEvent, active }: ChatListItemProps) {
   const users = useChatStore((s) => s.users);
   const selectRoom = useChatStore((s) => s.selectRoom);
   const openContextMenu = useChatStore((s) => s.openContextMenu);
+  const longPress = useLongPress((x, y) => openContextMenu({ kind: 'room', x, y, roomId: room.roomId }));
 
   const peerId = findDmPeerId(room, currentUserId);
   const peerOnline = peerId ? users[peerId]?.presence === 'online' : false;
@@ -92,6 +94,7 @@ function ChatRow({ room, lastEvent, active }: ChatListItemProps) {
       className={`chat-row ${active ? 'active' : ''}`}
       onClick={() => selectRoom(room.roomId)}
       onContextMenu={handleContextMenu}
+      {...longPress}
       aria-current={active ? 'true' : undefined}
     >
       <Avatar

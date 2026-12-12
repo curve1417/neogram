@@ -1,6 +1,7 @@
 import { useMemo, type MouseEvent } from 'react';
 import { Check, Loader2, Reply } from 'lucide-react';
 import { useMatrixMedia } from '../hooks/useMatrixMedia';
+import { useLongPress } from '../hooks/useLongPress';
 import { useChatStore, type LightboxGalleryItem } from '../store/useChatStore';
 import type { MatrixTimelineEvent, UserId } from '../types/matrix';
 import type { BubblePosition } from '../utils/grouping';
@@ -109,6 +110,9 @@ export function MediaAlbumBubble({
   const last = events[events.length - 1];
   const captionEvent = events.find((ev) => ev.content.body.trim().length > 0);
   const primaryEvent = captionEvent ?? last;
+  const longPress = useLongPress((x, y) =>
+    openContextMenu({ kind: 'message', x, y, roomId: first.roomId, eventId: primaryEvent.eventId })
+  );
 
   const isOutgoing = first.senderId === currentUserId;
   const sender = users[first.senderId];
@@ -229,6 +233,7 @@ export function MediaAlbumBubble({
         isSelected ? 'selected' : ''
       } ${isHighlighted ? 'highlighted' : ''}`}
       onContextMenu={(e) => openMenuFor(e, primaryEvent.eventId)}
+      {...longPress}
       onClick={() => {
         if (isSelecting) {
           for (const ev of events) toggleSelectEvent(ev.eventId);

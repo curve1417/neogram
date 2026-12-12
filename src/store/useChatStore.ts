@@ -718,6 +718,9 @@ function stopGeoWatchers() {
   }
 }
 
+/** Matches the stylesheet's single-pane breakpoint, where the chat list and a chat take turns */
+export const PHONE_LAYOUT_QUERY = '(max-width: 780px)';
+
 export const useChatStore = create<ChatState>((set, get) => {
   const applySnapshot = (snap: MatrixSnapshot, mode: 'mock' | 'live') => {
     const prevActive = get().activeRoomId;
@@ -861,7 +864,7 @@ export const useChatStore = create<ChatState>((set, get) => {
     showArchived: false,
     // Phones and narrow windows open on the chat list, as Telegram does; wider layouts resume in a chat.
     // 780px is the breakpoint where the stylesheet switches to the single-pane layout.
-    mobileView: window.matchMedia('(max-width: 780px)').matches ? 'list' : 'chat',
+    mobileView: window.matchMedia(PHONE_LAYOUT_QUERY).matches ? 'list' : 'chat',
 
     leftDrawerOpen: false,
     infoDrawerOpen: false,
