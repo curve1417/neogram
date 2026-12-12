@@ -6,3 +6,10 @@
  * are left out.
  */
 export const DEMO_ONLY = import.meta.env.VITE_DEMO_ONLY === 'true';
+
+/**
+ * `VITE_LIVE_ONLY=true` marks the opposite build, the one wrapped into the Android app
+ * (`vite build --mode android` sets it, see vite.config.ts): there is no Demo Mode with its sample
+ * chats, the app starts at the sign-in form and returns there after signing out.
+ */
+export const LIVE_ONLY = import.meta.env.VITE_LIVE_ONLY === 'true';

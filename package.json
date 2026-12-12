@@ -11,7 +11,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "preview": "vite preview",
-    "android:sync": "npm run build && cap sync android"
+    "android:sync": "tsc -b && vite build --mode android && cap sync android"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.0",
