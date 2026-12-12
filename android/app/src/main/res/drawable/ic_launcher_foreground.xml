@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The speech bubble from public/favicon.svg (64x64), scaled into the 108dp adaptive-icon canvas so the
+     launcher's mask (72dp visible, 66dp safe zone) frames it the way the favicon's circle does -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="1.2"
+        android:scaleY="1.2"
+        android:translateX="15.6"
+        android:translateY="15.6">
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M22,16h20a8,8 0,0 1,8 8v12a8,8 0,0 1,-8 8H28l-8,6v-6.5a8,8 0,0 1,-6 -7.7V24a8,8 0,0 1,8 -8z" />
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M26,37V23l12,14V23"
+            android:strokeColor="#3390EC"
+            android:strokeWidth="4"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+    </group>
+</vector>
