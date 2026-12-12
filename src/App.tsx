@@ -15,6 +15,7 @@ import { TopicTabs } from './components/TopicTabs';
 import { MessageList } from './components/MessageList';
 import { Composer } from './components/Composer';
 import { ContextMenu } from './components/ContextMenu';
+import { useMediaQuery } from './hooks/useMediaQuery';
 import { useNotifications } from './hooks/useNotifications';
 import { consumePendingSsoServer } from './services/sessionStorage';
 import { loginWithSsoToken } from './services/matrixAuth';
@@ -111,6 +112,10 @@ export function App() {
   const activeTopicByRoom = useChatStore((s) => s.activeTopicByRoom);
   const activeSavedTag = useChatStore((s) => s.activeSavedTag);
   const mobileView = useChatStore((s) => s.mobileView);
+  // On a phone the chat list takes the whole screen. The chat behind it is unmounted rather than
+  // hidden, so a voice message, audio file or video playing in it stops when the user goes back
+  const onPhone = useMediaQuery(PHONE_LAYOUT_QUERY);
+  const chatOnScreen = !(onPhone && mobileView === 'list');
   const toast = useChatStore((s) => s.toast);
 
   const leftDrawerOpen = useChatStore((s) => s.leftDrawerOpen);
@@ -375,7 +380,7 @@ export function App() {
             </div>
           </div>
         )}
-        {activeRoom ? (
+        {activeRoom && chatOnScreen ? (
           <>
             <PanelGuard label="The chat header" resetKeys={[activeRoom]}>
               <ChatHeader room={activeRoom} />
