@@ -57,6 +57,7 @@ import { parseTelegramStickerLink } from '../services/telegramStickers';
 import { useChatStore } from '../store/useChatStore';
 import type { MatrixRoom, MatrixTimelineEvent } from '../types/matrix';
 import { getLastEventPreview } from '../utils/format';
+import { withShortcut } from '../utils/shortcuts';
 import {
   compileTelegramMarkdownToMatrixHtml,
   type CustomEmoteRef,
@@ -2101,7 +2102,7 @@ export function Composer({ room, events }: ComposerProps) {
                   e.preventDefault();
                   applyFormatWrap('bold');
                 }}
-                title="Bold (⌘B)"
+                title={withShortcut('Bold', 'B')}
                 aria-label="Bold"
               >
                 <Bold size={14} />
@@ -2113,7 +2114,7 @@ export function Composer({ room, events }: ComposerProps) {
                   e.preventDefault();
                   applyFormatWrap('italic');
                 }}
-                title="Italic (⌘I)"
+                title={withShortcut('Italic', 'I')}
                 aria-label="Italic"
               >
                 <Italic size={14} />
@@ -2125,7 +2126,7 @@ export function Composer({ room, events }: ComposerProps) {
                   e.preventDefault();
                   applyFormatWrap('underline');
                 }}
-                title="Underline (⌘U)"
+                title={withShortcut('Underline', 'U')}
                 aria-label="Underline"
               >
                 <Underline size={14} />
@@ -2137,7 +2138,7 @@ export function Composer({ room, events }: ComposerProps) {
                   e.preventDefault();
                   applyFormatWrap('strike');
                 }}
-                title="Strikethrough (⌘⇧X)"
+                title={withShortcut('Strikethrough', 'X', true)}
                 aria-label="Strikethrough"
               >
                 <Strikethrough size={14} />
@@ -2149,7 +2150,7 @@ export function Composer({ room, events }: ComposerProps) {
                   e.preventDefault();
                   applyFormatWrap('spoiler');
                 }}
-                title="Spoiler (⌘⇧P)"
+                title={withShortcut('Spoiler', 'P', true)}
                 aria-label="Spoiler"
               >
                 <EyeOff size={14} />
@@ -2161,7 +2162,7 @@ export function Composer({ room, events }: ComposerProps) {
                   e.preventDefault();
                   applyFormatWrap('code');
                 }}
-                title="Monospace / Code (⌘⇧M)"
+                title={withShortcut('Monospace / Code', 'M', true)}
                 aria-label="Code"
               >
                 <Code size={14} />
@@ -2185,7 +2186,7 @@ export function Composer({ room, events }: ComposerProps) {
                   e.preventDefault();
                   applyFormatWrap('link');
                 }}
-                title="Link (⌘K)"
+                title={withShortcut('Link', 'K')}
                 aria-label="Insert link"
               >
                 <Link2 size={14} />

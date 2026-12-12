@@ -18,8 +18,10 @@ import {
   User as UserIcon,
   X,
 } from 'lucide-react';
-import { useChatStore } from '../store/useChatStore';
+import { useMediaQuery } from '../hooks/useMediaQuery';
+import { PHONE_LAYOUT_QUERY, useChatStore } from '../store/useChatStore';
 import type { MatrixRoom, MatrixTimelineEvent } from '../types/matrix';
+import { withShortcut } from '../utils/shortcuts';
 import { findDmPeerId } from '../utils/bridgedAccounts';
 import { formatChatListTime, getRoomSubtitle } from '../utils/format';
 import {
@@ -57,6 +59,7 @@ export function ChatHeader({ room }: ChatHeaderProps) {
   const inChatMatchIds = useChatStore((s) => s.inChatMatchIds);
   const inChatMatchIndex = useChatStore((s) => s.inChatMatchIndex);
   const selectedEventIds = useChatStore((s) => s.selectedEventIds);
+  const onPhone = useMediaQuery(PHONE_LAYOUT_QUERY);
 
   const setMobileView = useChatStore((s) => s.setMobileView);
   const setInfoDrawerOpen = useChatStore((s) => s.setInfoDrawerOpen);
@@ -88,6 +91,9 @@ export function ChatHeader({ room }: ChatHeaderProps) {
   const subtitle = getRoomSubtitle(room, users, currentUserId);
   const peerId = findDmPeerId(room, currentUserId);
   const peer = peerId ? users[peerId] : undefined;
+  // A phone has no room for the info toggle, so tapping the chat's name opens the chat info instead,
+  // in a DM too (where a desktop opens the peer's profile): that is where shared media and files are
+  const profilePeerId = onPhone ? null : peerId;
   const peerOnline = peer?.presence === 'online';
   const isSelecting = selectedEventIds.length > 0;
 
@@ -255,13 +261,13 @@ export function ChatHeader({ room }: ChatHeaderProps) {
                 type="button"
                 className="chat-header-identity"
                 onClick={() => {
-                  if (peerId) {
-                    openUserProfile(peerId, room.roomId);
+                  if (profilePeerId) {
+                    openUserProfile(profilePeerId, room.roomId);
                   } else {
                     setInfoDrawerOpen(!infoDrawerOpen);
                   }
                 }}
-                aria-label={peerId ? `Open ${room.name}'s profile` : 'Open chat details'}
+                aria-label={profilePeerId ? `Open ${room.name}'s profile` : 'Open chat details'}
               >
                 <Avatar
                   name={room.name}
@@ -278,8 +284,10 @@ export function ChatHeader({ room }: ChatHeaderProps) {
                       <span
                         className="header-bridge-pill"
                         title={`Bridged ${peer.bridged.protocolName} DM (not a native Matrix account)`}
+                        aria-label={`Bridged ${peer.bridged.protocolName}`}
                       >
-                        <Cable size={11} /> {peer.bridged.protocolName}
+                        <Cable size={11} />
+                        <span className="header-bridge-pill-label">{peer.bridged.protocolName}</span>
                       </span>
                     ) : (
                       room.roomKind !== 'dm' &&
@@ -289,8 +297,12 @@ export function ChatHeader({ room }: ChatHeaderProps) {
                           title={`Bridged ${room.bridgeInfo.protocolName} group${
                             room.bridgeInfo.channelName ? ` · ${room.bridgeInfo.channelName}` : ''
                           }`}
+                          aria-label={`Bridged ${room.bridgeInfo.protocolName}`}
                         >
-                          <Cable size={11} /> Bridged · {room.bridgeInfo.protocolName}
+                          <Cable size={11} />
+                          <span className="header-bridge-pill-label">
+                            Bridged · {room.bridgeInfo.protocolName}
+                          </span>
                         </span>
                       )
                     )}
@@ -320,7 +332,7 @@ export function ChatHeader({ room }: ChatHeaderProps) {
                 className={`icon-btn ${inChatSearchOpen ? 'active' : ''}`}
                 onClick={() => setInChatSearchOpen(!inChatSearchOpen)}
                 aria-label="Search in conversation"
-                title="Search in chat (⌘F)"
+                title={withShortcut('Search in chat', 'F')}
               >
                 <Search size={19} />
               </button>
@@ -337,15 +349,17 @@ export function ChatHeader({ room }: ChatHeaderProps) {
                 </button>
               )}
 
-              <button
-                type="button"
-                className={`icon-btn ${infoDrawerOpen ? 'active' : ''}`}
-                onClick={() => setInfoDrawerOpen(!infoDrawerOpen)}
-                aria-label="Toggle info sidebar"
-                title="Chat Info"
-              >
-                <PanelRight size={19} />
-              </button>
+              {!onPhone && (
+                <button
+                  type="button"
+                  className={`icon-btn ${infoDrawerOpen ? 'active' : ''}`}
+                  onClick={() => setInfoDrawerOpen(!infoDrawerOpen)}
+                  aria-label="Toggle info sidebar"
+                  title="Chat Info"
+                >
+                  <PanelRight size={19} />
+                </button>
+              )}
             </div>
           </>
         )}

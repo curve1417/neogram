@@ -5096,6 +5096,15 @@ html {
   .toast-pill {
     bottom: calc(80px + env(safe-area-inset-bottom));
   }
+  /* The chat's name needs the header's width: a bridged chat shows just the bridge icon, as the chat list does */
+  .header-bridge-pill {
+    padding: 0;
+    background: none;
+    color: var(--text-muted);
+  }
+  .header-bridge-pill-label {
+    display: none;
+  }
 }
 @media (max-width: 480px) {
   .info-drawer {
