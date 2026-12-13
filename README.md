@@ -70,6 +70,11 @@ cd android
 The APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. Run `npm run android:sync`
 again after every change in `src/`, the APK only contains the app as it was when it was built.
 
+Every pull request and every push to `main` builds the same APK in CI, as the artifact
+`neogram-android-debug` on the workflow run. There is also a nightly build from the latest `main`:
+its APK is on the runs of the **Nightly** workflow under **Actions**, named
+`neogram-nightly-<date>-<commit>`. GitHub Releases is left for versioned releases.
+
 ## Project structure
 
 ```
