@@ -5176,6 +5176,11 @@ html {
   .composer-dock {
     padding-bottom: calc(12px + env(safe-area-inset-bottom));
   }
+  /* The keyboard covers the home indicator, so the room kept for it would be an empty band between
+     the composer and the keyboard. `keyboard-open` comes from src/services/nativeKeyboard.ts */
+  .keyboard-open .composer-dock {
+    padding-bottom: 12px;
+  }
   .left-drawer,
   .info-drawer {
     padding-top: env(safe-area-inset-top);
