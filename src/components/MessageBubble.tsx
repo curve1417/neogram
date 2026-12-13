@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useChatStore } from '../store/useChatStore';
 import { triggerBlobDownload, useMatrixMedia } from '../hooks/useMatrixMedia';
+import { useLongPress } from '../hooks/useLongPress';
 import { getCachedBlobMime } from '../services/matrixMedia';
 import type { MatrixTimelineEvent, MediaSourceDescriptor } from '../types/matrix';
 import type { BubblePosition } from '../utils/grouping';
@@ -353,6 +354,9 @@ export function MessageBubble({
   const activeThreadRootId = useChatStore((s) => s.activeThreadRootId);
 
   const openContextMenu = useChatStore((s) => s.openContextMenu);
+  const longPress = useLongPress((x, y) =>
+    openContextMenu({ kind: 'message', x, y, roomId: event.roomId, eventId: event.eventId })
+  );
   const openThread = useChatStore((s) => s.openThread);
   const selectRoom = useChatStore((s) => s.selectRoom);
   const joinRoom = useChatStore((s) => s.joinRoom);
@@ -584,6 +588,7 @@ export function MessageBubble({
         isSelected ? 'selected' : ''
       } ${isHighlighted ? 'highlighted' : ''}`}
       onContextMenu={handleContextMenu}
+      {...longPress}
       onClick={handleRowClick}
       onDoubleClick={() => {
         if (!isSelecting) setReplyTo(event.eventId);

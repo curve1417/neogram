@@ -38,7 +38,7 @@ import {
   isValidFont,
   isValidTheme,
 } from '../config/appearance';
-import { DEMO_ONLY } from '../config/hosting';
+import { DEMO_ONLY, LIVE_ONLY } from '../config/hosting';
 import type { MatrixClientAdapter, MatrixSnapshot, SyncState } from '../services/matrixAdapter';
 import {
   clearMatrixSession,
@@ -693,6 +693,17 @@ const BOOT_ADAPTER: MatrixClientAdapter = {
   dismissVerification: () => {},
 };
 
+/** Where a sign-in-only build (LIVE_ONLY) lands after signing out: no chats until the next sign-in */
+const SIGNED_OUT_ADAPTER: MatrixClientAdapter = (() => {
+  const snapshot: MatrixSnapshot = {
+    ...EMPTY_BOOT_SNAPSHOT,
+    currentUserId: '@me:neogram.local' as UserId,
+    syncState: 'idle',
+    security: { ...EMPTY_SECURITY, deviceId: '' },
+  };
+  return { ...BOOT_ADAPTER, mode: 'mock', getSnapshot: () => snapshot };
+})();
+
 let activeAdapter: MatrixClientAdapter = BOOT_ADAPTER;
 let unsubscribeAdapter: (() => void) | null = null;
 let adapterMountSeq = 0;
@@ -717,6 +728,9 @@ function stopGeoWatchers() {
     demoWalkTimer = null;
   }
 }
+
+/** Matches the stylesheet's single-pane breakpoint, where the chat list and a chat take turns */
+export const PHONE_LAYOUT_QUERY = '(max-width: 780px)';
 
 export const useChatStore = create<ChatState>((set, get) => {
   const applySnapshot = (snap: MatrixSnapshot, mode: 'mock' | 'live') => {
@@ -800,11 +814,12 @@ export const useChatStore = create<ChatState>((set, get) => {
     }
   };
 
-  // Lazily boot only the active transport (Live Matrix SDK adapter OR Demo mock adapter)
+  // Lazily boot only the active transport (Live Matrix SDK adapter OR Demo mock adapter). Without a
+  // session a sign-in-only build keeps the empty boot adapter and waits at the sign-in form
   queueMicrotask(() => {
     if (initialSession) {
       void mountLiveAdapter(initialSession);
-    } else {
+    } else if (!LIVE_ONLY) {
       void mountDemoAdapter(true);
     }
   });
@@ -861,7 +876,7 @@ export const useChatStore = create<ChatState>((set, get) => {
     showArchived: false,
     // Phones and narrow windows open on the chat list, as Telegram does; wider layouts resume in a chat.
     // 780px is the breakpoint where the stylesheet switches to the single-pane layout.
-    mobileView: window.matchMedia('(max-width: 780px)').matches ? 'list' : 'chat',
+    mobileView: window.matchMedia(PHONE_LAYOUT_QUERY).matches ? 'list' : 'chat',
 
     leftDrawerOpen: false,
     infoDrawerOpen: false,
@@ -876,7 +891,7 @@ export const useChatStore = create<ChatState>((set, get) => {
     upgradeTargetId: null,
     roomVersions: null,
     appearanceOpen: false,
-    loginModalOpen: false,
+    loginModalOpen: LIVE_ONLY && !initialSession,
     securityModalOpen: false,
     shortcutsOpen: false,
     videoNoteRecorderOpen: false,
@@ -1182,7 +1197,8 @@ export const useChatStore = create<ChatState>((set, get) => {
     setNewChatOpen: (newChatOpen) =>
       set({ newChatOpen, ...(newChatOpen ? {} : { newChatSpaceId: null, newChatMode: null }) }),
     setAppearanceOpen: (appearanceOpen) => set({ appearanceOpen }),
-    setLoginModalOpen: (loginModalOpen) => set({ loginModalOpen }),
+    // A sign-in-only build has nothing to show behind the sign-in form, so it stays open until signed in
+    setLoginModalOpen: (loginModalOpen) => set({ loginModalOpen: loginModalOpen || (LIVE_ONLY && !get().session) }),
     setSecurityModalOpen: (securityModalOpen) => set({ securityModalOpen }),
     setShortcutsOpen: (shortcutsOpen) => set({ shortcutsOpen }),
     setVideoNoteRecorderOpen: (videoNoteRecorderOpen) => set({ videoNoteRecorderOpen }),
@@ -1228,10 +1244,19 @@ export const useChatStore = create<ChatState>((set, get) => {
         upgradeTargetId: null,
         roomVersions: null,
       });
+      if (LIVE_ONLY) {
+        // Drops a live adapter still being mounted, then stops the running one
+        adapterMountSeq++;
+        mountAdapter(SIGNED_OUT_ADAPTER, false);
+        set({ loginModalOpen: true });
+        get().showToast('Signed out');
+        return;
+      }
       await mountDemoAdapter(true);
       get().showToast('Signed out · Returned to Demo Mode');
     },
     switchToDemoMode: () => {
+      if (LIVE_ONLY) return;
       set({
         activeRoomId: null,
         activeFolder: 'all',

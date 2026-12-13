@@ -36,6 +36,7 @@ import type {
   RoomId,
 } from '../types/matrix';
 import { formatBytes, formatChatListTime, getLastEventPreview } from '../utils/format';
+import { withShortcut } from '../utils/shortcuts';
 import {
   buildMatchSnippet,
   parseSearchQuery,
@@ -525,7 +526,7 @@ export function ChatList() {
             onBlur={() => window.setTimeout(() => setSearchFocused(false), 160)}
             onChange={(e) => setGlobalSearchQuery(e.target.value)}
             onKeyDown={handleSearchKeyDown}
-            placeholder="Search chats, messages… (⌘K)"
+            placeholder={withShortcut('Search chats, messages…', 'K')}
             aria-label="Search chats and messages"
           />
           {globalSearchQuery && (

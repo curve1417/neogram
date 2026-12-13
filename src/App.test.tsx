@@ -2,7 +2,7 @@
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { App } from './App';
-import { useChatStore } from './store/useChatStore';
+import { PHONE_LAYOUT_QUERY, useChatStore } from './store/useChatStore';
 
 // The test runner has no globals, so renders are not unmounted between tests unless asked
 afterEach(cleanup);
@@ -15,6 +15,25 @@ describe('App', () => {
     expect(await screen.findAllByText('Saved Messages')).not.toHaveLength(0);
     expect(screen.getByText('Neogram HQ')).toBeTruthy();
     expect(screen.getByRole('textbox', { name: 'Message input' })).toBeTruthy();
+  });
+
+  // A chat left mounted behind the phone's chat list kept playing its voice messages and videos
+  it('unmounts the chat while a phone shows the chat list', async () => {
+    const realMatchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      ...realMatchMedia(query),
+      matches: query === PHONE_LAYOUT_QUERY,
+    })) as typeof window.matchMedia;
+    try {
+      render(<App />);
+      await screen.findAllByText('Saved Messages');
+      act(() => useChatStore.getState().setMobileView('chat'));
+      expect(screen.getByRole('textbox', { name: 'Message input' })).toBeTruthy();
+      act(() => useChatStore.getState().setMobileView('list'));
+      expect(screen.queryByRole('textbox', { name: 'Message input' })).toBeNull();
+    } finally {
+      window.matchMedia = realMatchMedia;
+    }
   });
 
   // hostedDemo.test.tsx covers the build with VITE_DEMO_ONLY=true; this pins down what that build leaves out

@@ -10,9 +10,13 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "android:sync": "tsc -b && vite build --mode android && cap sync android"
   },
   "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/core": "^9.2.0",
     "emojibase-data": "^18.0.0",
     "lottie-web": "^5.13.0",
     "lucide-react": "^0.511.0",
@@ -22,6 +26,7 @@
     "zustand": "^5.0.5"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.2.0",
     "@eslint/js": "^9.39.5",
     "@testing-library/react": "^16.3.3",
     "@types/react": "^19.1.2",

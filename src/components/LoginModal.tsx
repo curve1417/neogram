@@ -23,6 +23,7 @@ import {
   type DiscoveredHomeserver,
 } from '../services/matrixAuth';
 import { setPendingSsoServer } from '../services/sessionStorage';
+import { LIVE_ONLY } from '../config/hosting';
 import { useChatStore } from '../store/useChatStore';
 
 const PRESET_SERVERS = ['matrix.org', 'kde.org', 'mozilla.org'];
@@ -53,7 +54,8 @@ export function LoginModal() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [deviceName, setDeviceName] = useState('Neogram Web');
+  // The name other clients list this session under, e.g. in Element's session manager
+  const [deviceName, setDeviceName] = useState(LIVE_ONLY ? 'Neogram App' : 'Neogram Web');
   const [accessToken, setAccessToken] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
@@ -149,6 +151,8 @@ export function LoginModal() {
   };
 
   const ssoFlow = discovered?.flows.find((f) => f.type === 'm.login.sso');
+  // A sign-in-only build has no Demo Mode to fall back to, so the form cannot be dismissed signed out
+  const closable = !(LIVE_ONLY && !session);
 
   return (
     <div
@@ -164,14 +168,16 @@ export function LoginModal() {
             <Server size={18} color="var(--accent)" />
             {session ? 'Matrix Session' : 'Sign in to Matrix'}
           </span>
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={() => setOpen(false)}
-            aria-label="Close login modal"
-          >
-            <X size={19} />
-          </button>
+          {closable && (
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => setOpen(false)}
+              aria-label="Close login modal"
+            >
+              <X size={19} />
+            </button>
+          )}
         </div>
 
         {session ? (
@@ -240,8 +246,8 @@ export function LoginModal() {
             <div className="auth-info-banner">
               <ShieldCheck size={17} color="var(--accent)" style={{ flexShrink: 0, marginTop: 1 }} />
               <span>
-                Connected via <code>matrix-js-sdk</code> with Rust WASM crypto. You can temporarily
-                preview Demo Mode without losing your session.
+                Connected via <code>matrix-js-sdk</code> with Rust WASM crypto.
+                {!LIVE_ONLY && ' You can temporarily preview Demo Mode without losing your session.'}
               </span>
             </div>
 
@@ -254,7 +260,7 @@ export function LoginModal() {
                 <LogOut size={15} /> Sign Out
               </button>
               <div style={{ display: 'flex', gap: 8 }}>
-                {adapterMode === 'live' ? (
+                {LIVE_ONLY ? null : adapterMode === 'live' ? (
                   <button
                     type="button"
                     className="pill-action-btn"

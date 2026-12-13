@@ -10,10 +10,13 @@ const telegramProxy = {
   },
 };
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   // Relative, so one build works under getwisp.github.io/neogram/ and at the root of a custom domain
   base: './',
   plugins: [react()],
+  // `--mode android` builds what the Android app wraps: sign-in only, no Demo Mode (src/config/hosting.ts).
+  // Set here rather than in an .env file, which .gitignore keeps out of the repository
+  define: mode === 'android' ? { 'import.meta.env.VITE_LIVE_ONLY': JSON.stringify('true') } : {},
   server: {
     proxy: telegramProxy,
   },
@@ -29,4 +32,4 @@ export default defineConfig({
   optimizeDeps: {
     exclude: ['@matrix-org/matrix-sdk-crypto-wasm'],
   },
-});
+}));
