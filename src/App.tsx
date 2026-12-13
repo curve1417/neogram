@@ -20,6 +20,7 @@ import { useNotifications } from './hooks/useNotifications';
 import { consumePendingSsoServer } from './services/sessionStorage';
 import { loginWithSsoToken } from './services/matrixAuth';
 import { listenForSharedContent } from './services/shareTarget';
+import { followNativeKeyboard } from './services/nativeKeyboard';
 
 // Lazy-loaded drawers & modals (fetched only when opened to keep initial load snappy)
 const LeftDrawer = lazy(() => import('./components/LeftDrawer').then((m) => ({ default: m.LeftDrawer })));
@@ -30,6 +31,9 @@ const DocumentPreviewModal = lazy(() =>
 );
 const NewChatModal = lazy(() => import('./components/NewChatModal').then((m) => ({ default: m.NewChatModal })));
 const AppearanceModal = lazy(() => import('./components/AppearanceModal').then((m) => ({ default: m.AppearanceModal })));
+const StorageUsageModal = lazy(() =>
+  import('./components/StorageUsageModal').then((m) => ({ default: m.StorageUsageModal })),
+);
 const LoginModal = lazy(() => import('./components/LoginModal').then((m) => ({ default: m.LoginModal })));
 const SecurityModal = lazy(() => import('./components/SecurityModal').then((m) => ({ default: m.SecurityModal })));
 const AttachmentConfirmModal = lazy(() => import('./components/AttachmentConfirmModal').then((m) => ({ default: m.AttachmentConfirmModal })));
@@ -128,6 +132,7 @@ export function App() {
   const previewingFile = useChatStore((s) => s.previewingFile);
   const newChatOpen = useChatStore((s) => s.newChatOpen);
   const appearanceOpen = useChatStore((s) => s.appearanceOpen);
+  const storageUsageOpen = useChatStore((s) => s.storageUsageOpen);
   const loginModalOpen = useChatStore((s) => s.loginModalOpen);
   const securityModalOpen = useChatStore((s) => s.securityModalOpen);
   const pendingAttachmentsCount = useChatStore((s) => s.pendingAttachments.length);
@@ -150,6 +155,8 @@ export function App() {
 
   // In the Android app, content shared to Neogram from other apps (src/services/shareTarget.ts)
   useEffect(() => listenForSharedContent(), []);
+  // In the apps: no form bar above the iOS keyboard, and the page knows when the keyboard is up
+  useEffect(() => followNativeKeyboard(), []);
 
   const setInChatSearchOpen = useChatStore((s) => s.setInChatSearchOpen);
   const focusGlobalSearch = useChatStore((s) => s.focusGlobalSearch);
@@ -480,6 +487,11 @@ export function App() {
         {appearanceOpen && (
           <DialogGuard>
             <AppearanceModal />
+          </DialogGuard>
+        )}
+        {storageUsageOpen && (
+          <DialogGuard>
+            <StorageUsageModal />
           </DialogGuard>
         )}
         {loginModalOpen && (

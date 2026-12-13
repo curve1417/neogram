@@ -3,6 +3,7 @@ import { Eye, Loader2, Play, Volume2, VolumeX } from 'lucide-react';
 import { useMatrixMedia } from '../hooks/useMatrixMedia';
 import type { MessageMedia } from '../types/matrix';
 import { formatDuration } from '../utils/format';
+import { useKeepTimelineItemMounted } from './timelineItemContext';
 
 interface VideoNoteCardProps {
   media: MessageMedia;
@@ -16,6 +17,8 @@ const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 export function VideoNoteCard({ media }: VideoNoteCardProps) {
   const [revealed, setRevealed] = useState(!media.spoiler);
   const [soundPlaying, setSoundPlaying] = useState(false);
+  // Scrolling the message far away would otherwise unmount it and cut the sound off
+  useKeepTimelineItemMounted(soundPlaying);
   const [progress, setProgress] = useState(0);
   const [remainingSec, setRemainingSec] = useState<number>(media.durationSec ?? 0);
   const [loadVideo, setLoadVideo] = useState(

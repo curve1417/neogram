@@ -1,8 +1,9 @@
 name: CI
 
 # Runs for pull requests into main and again for every push to main, so the same checks gate a
-# merge and then stay green on the branch that was merged into. A push to main also publishes the
-# demo build to GitHub Pages, once those checks have passed.
+# merge and then stay green on the branch that was merged into. Every run also builds the Android
+# app and attaches the debug APK. A push to main publishes the demo build to GitHub Pages once the
+# checks have passed.
 on:
   pull_request:
     branches: [main]
@@ -41,6 +42,18 @@ jobs:
       # `tsc -b` type-checks everything under src, tests included, before Vite bundles
       - name: Type-check and build
         run: npm run build
+
+  # The Android app is a Capacitor shell around the web build (see "Android app" in the README).
+  # The build itself lives in .github/actions/build-android, which the nightly run reuses.
+  android:
+    name: Build the Android app
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/build-android
+        with:
+          artifact_name: neogram-android-debug
 
   # Only for a push to main, and only once the checks above have passed, so what goes live is a
   # commit that linted, passed its tests and built.

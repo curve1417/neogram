@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearMediaCache, downloadMatrixMedia, parseMxcUri } from './matrixMedia';
+import {
+  clearMediaCache,
+  downloadMatrixMedia,
+  downloadMatrixMediaBytes,
+  encryptMatrixAttachment,
+  parseMxcUri,
+} from './matrixMedia';
 
 const PARAMS = {
   baseUrl: 'https://matrix.example.org',
@@ -82,5 +88,52 @@ describe('downloadMatrixMedia', () => {
     const calls = stubFetch([200]);
     expect(await downloadMatrixMedia({ ...PARAMS, mxcUrl: 'blob:already-local' })).toBe('blob:already-local');
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe('downloadMatrixMedia with the media cache on the device', () => {
+  // A Cache API stand-in (the test environment has none), kept across "restarts" of the app
+  const stored = new Map<string, Response>();
+  const fakeCache = {
+    put: async (req: string, res: Response) => void stored.set(req, res),
+    match: async (req: string) => stored.get(req)?.clone(),
+    delete: async (req: string) => stored.delete(req),
+    keys: async () => [...stored.keys()].map((url) => ({ url }) as Request),
+  };
+
+  beforeEach(() => {
+    stored.clear();
+    clearMediaCache();
+    vi.stubGlobal('caches', { open: async () => fakeCache, delete: async () => true });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps encrypted media as the encrypted bytes and shows it after a restart without the network', async () => {
+    const plaintext = new TextEncoder().encode('a secret holiday photo');
+    const { ciphertext, encryptedFile } = await encryptMatrixAttachment(plaintext.buffer);
+    const serverBytes = new Uint8Array(await ciphertext.arrayBuffer());
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(serverBytes)));
+    const params = { ...PARAMS, encryptedFile: { ...encryptedFile, url: PARAMS.mxcUrl }, mimeType: 'image/jpeg' };
+
+    await downloadMatrixMedia(params);
+    // Storing happens alongside showing; let it finish
+    await vi.waitFor(() => expect(stored.size).toBe(1));
+    const kept = new Uint8Array(await [...stored.values()][0].clone().arrayBuffer());
+    expect(kept).toEqual(serverBytes);
+    expect(new TextDecoder().decode(kept)).not.toContain('secret');
+
+    // A restart: the in-memory blobs are gone and the network is down, the cache still answers,
+    // and its bytes decrypt to the photo
+    clearMediaCache();
+    const offline = vi.fn(async () => {
+      throw new TypeError('offline');
+    });
+    vi.stubGlobal('fetch', offline);
+    expect((await downloadMatrixMedia(params)).startsWith('blob:')).toBe(true);
+    const { bytes } = await downloadMatrixMediaBytes(params);
+    expect(new TextDecoder().decode(bytes)).toBe('a secret holiday photo');
+    expect(offline).not.toHaveBeenCalled();
   });
 });
