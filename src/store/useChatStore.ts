@@ -63,6 +63,7 @@ import {
   type NotificationPrefs,
 } from '../services/notifications';
 import { classifyBridgedContact } from '../utils/bridgedAccounts';
+import { revealTimelineEvent } from '../utils/timelineNavigator';
 
 const APPEARANCE_STORAGE_KEY = 'neogram:appearance:v1';
 const RECENT_STICKERS_KEY = 'neogram:recentStickers:v1';
@@ -376,6 +377,7 @@ interface ChatState {
   /** Versions the homeserver offers, loaded when the upgrade dialog first opens */
   roomVersions: { default: string; available: RoomVersionInfo[] } | null;
   appearanceOpen: boolean;
+  storageUsageOpen: boolean;
   loginModalOpen: boolean;
   securityModalOpen: boolean;
   shortcutsOpen: boolean;
@@ -476,6 +478,7 @@ interface ChatState {
   setInfoDrawerOpen: (open: boolean) => void;
   setNewChatOpen: (open: boolean) => void;
   setAppearanceOpen: (open: boolean) => void;
+  setStorageUsageOpen: (open: boolean) => void;
   setLoginModalOpen: (open: boolean) => void;
   setSecurityModalOpen: (open: boolean) => void;
   setShortcutsOpen: (open: boolean) => void;
@@ -891,6 +894,7 @@ export const useChatStore = create<ChatState>((set, get) => {
     upgradeTargetId: null,
     roomVersions: null,
     appearanceOpen: false,
+    storageUsageOpen: false,
     loginModalOpen: LIVE_ONLY && !initialSession,
     securityModalOpen: false,
     shortcutsOpen: false,
@@ -1197,6 +1201,7 @@ export const useChatStore = create<ChatState>((set, get) => {
     setNewChatOpen: (newChatOpen) =>
       set({ newChatOpen, ...(newChatOpen ? {} : { newChatSpaceId: null, newChatMode: null }) }),
     setAppearanceOpen: (appearanceOpen) => set({ appearanceOpen }),
+    setStorageUsageOpen: (storageUsageOpen) => set({ storageUsageOpen }),
     // A sign-in-only build has nothing to show behind the sign-in form, so it stays open until signed in
     setLoginModalOpen: (loginModalOpen) => set({ loginModalOpen: loginModalOpen || (LIVE_ONLY && !get().session) }),
     setSecurityModalOpen: (securityModalOpen) => set({ securityModalOpen }),
@@ -1227,6 +1232,11 @@ export const useChatStore = create<ChatState>((set, get) => {
       const current = get().session;
       if (current) {
         await logoutMatrixSession(current);
+      }
+      // The session's stored rooms and messages and its encryption keys stay on the device
+      // otherwise, long after the server has forgotten the device
+      if (activeAdapter.mode === 'live') {
+        await activeAdapter.deleteLocalData?.();
       }
       clearMatrixSession();
       set({
@@ -1469,11 +1479,20 @@ export const useChatStore = create<ChatState>((set, get) => {
         }, 1800);
       };
 
-      const el = document.querySelector(`[data-event-id="${CSS.escape(eventId)}"]`);
-      if (el) {
-        highlightDom(el);
-        return;
-      }
+      // A message already drawn is scrolled to directly; one the message list holds but has not
+      // drawn (it draws only what is near the screen) is scrolled to by the list first
+      const reveal = (): boolean => {
+        const el = document.querySelector(`[data-event-id="${CSS.escape(eventId)}"]`);
+        if (el) {
+          highlightDom(el);
+          return true;
+        }
+        return revealTimelineEvent(eventId, (found) => {
+          if (found) highlightDom(found);
+          else clearPendingJump();
+        });
+      };
+      if (reveal()) return;
 
       // In Live Mode, auto-paginate a few history batches to locate older search / reply targets
       const targetRoomId = get().activeRoomId;
@@ -1482,11 +1501,7 @@ export const useChatStore = create<ChatState>((set, get) => {
           for (let attempt = 0; attempt < 4; attempt++) {
             const hasMore = await activeAdapter.loadMoreMessages!(targetRoomId).catch(() => false);
             await new Promise((r) => window.setTimeout(r, 90));
-            const found = document.querySelector(`[data-event-id="${CSS.escape(eventId)}"]`);
-            if (found) {
-              highlightDom(found);
-              return;
-            }
+            if (reveal()) return;
             if (!hasMore) break;
           }
           clearPendingJump();

@@ -90,6 +90,10 @@ On a Mac with Xcode you can also build it yourself:
 npm run ios:sync              # build the web app and copy it into ios/
 open ios/App/App.xcodeproj    # then pick a device and press Run
 ```
+Every pull request and every push to `main` builds the same APK in CI, as the artifact
+`neogram-android-debug` on the workflow run. There is also a nightly build from the latest `main`:
+its APK is on the runs of the **Nightly** workflow under **Actions**, named
+`neogram-nightly-<date>-<commit>`. GitHub Releases is left for versioned releases.
 
 ## Project structure
 

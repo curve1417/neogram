@@ -1,0 +1,57 @@
+name: Build the Android app
+description: >-
+  Builds the web app without Demo Mode, copies it into android/ (the Capacitor project), packs it
+  into a debug APK and uploads the APK as an artifact of the workflow run. The caller checks the
+  repository out first.
+
+inputs:
+  artifact_name:
+    description: Name of the uploaded artifact
+    required: true
+  apk_name:
+    description: File name of the APK inside the artifact
+    default: app-debug.apk
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+        cache: npm
+
+    - name: Install exactly the locked dependencies
+      shell: bash
+      run: npm ci
+
+    # The Android project compiles with Java 21; the Gradle cache is keyed on the files in android/
+    - uses: actions/setup-java@v6
+      with:
+        distribution: temurin
+        java-version: '21'
+        cache: gradle
+
+    # The runner image ships an Android SDK, but which platforms and build tools it carries
+    # changes, so the two this project pins are installed by name
+    - uses: android-actions/setup-android@v4
+      with:
+        packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0'
+
+    - name: Build the web app and copy it into android/
+      shell: bash
+      run: npm run android:sync
+
+    - name: Build the debug APK
+      shell: bash
+      working-directory: android
+      run: ./gradlew assembleDebug
+
+    - name: Name the APK
+      shell: bash
+      run: cp android/app/build/outputs/apk/debug/app-debug.apk "android/app/build/outputs/apk/${{ inputs.apk_name }}"
+
+    - uses: actions/upload-artifact@v7
+      with:
+        name: ${{ inputs.artifact_name }}
+        path: android/app/build/outputs/apk/${{ inputs.apk_name }}
+        if-no-files-found: error

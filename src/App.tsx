@@ -30,6 +30,9 @@ const DocumentPreviewModal = lazy(() =>
 );
 const NewChatModal = lazy(() => import('./components/NewChatModal').then((m) => ({ default: m.NewChatModal })));
 const AppearanceModal = lazy(() => import('./components/AppearanceModal').then((m) => ({ default: m.AppearanceModal })));
+const StorageUsageModal = lazy(() =>
+  import('./components/StorageUsageModal').then((m) => ({ default: m.StorageUsageModal })),
+);
 const LoginModal = lazy(() => import('./components/LoginModal').then((m) => ({ default: m.LoginModal })));
 const SecurityModal = lazy(() => import('./components/SecurityModal').then((m) => ({ default: m.SecurityModal })));
 const AttachmentConfirmModal = lazy(() => import('./components/AttachmentConfirmModal').then((m) => ({ default: m.AttachmentConfirmModal })));
@@ -125,6 +128,7 @@ export function App() {
   const previewingFile = useChatStore((s) => s.previewingFile);
   const newChatOpen = useChatStore((s) => s.newChatOpen);
   const appearanceOpen = useChatStore((s) => s.appearanceOpen);
+  const storageUsageOpen = useChatStore((s) => s.storageUsageOpen);
   const loginModalOpen = useChatStore((s) => s.loginModalOpen);
   const securityModalOpen = useChatStore((s) => s.securityModalOpen);
   const pendingAttachmentsCount = useChatStore((s) => s.pendingAttachments.length);
@@ -475,6 +479,11 @@ export function App() {
         {appearanceOpen && (
           <DialogGuard>
             <AppearanceModal />
+          </DialogGuard>
+        )}
+        {storageUsageOpen && (
+          <DialogGuard>
+            <StorageUsageModal />
           </DialogGuard>
         )}
         {loginModalOpen && (
