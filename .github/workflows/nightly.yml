@@ -1,0 +1,30 @@
+name: Nightly
+
+# Builds the Android app from the latest main every night. The APK is an artifact on the run, not
+# a GitHub Release: GitHub lists pre-releases side by side with full releases, so nightlies
+# published there would be on the Releases page as well. That page is left for versioned releases.
+on:
+  schedule:
+    # 06:17 UTC. Off the full hour, which GitHub's schedule shares with many other repositories.
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build the Android app
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Name the build after today's date and the commit
+        id: build
+        shell: bash
+        run: echo "name=neogram-nightly-$(date -u +%F)-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - uses: ./.github/actions/build-android
+        with:
+          artifact_name: ${{ steps.build.outputs.name }}
+          apk_name: ${{ steps.build.outputs.name }}.apk
