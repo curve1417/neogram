@@ -122,8 +122,6 @@ live mode are two implementations of it.
 - Voice and video calls are not implemented; the call button only shows a notice.
 - Live location is only sent while the app is open on screen, not from the background.
 - Importing a Telegram sticker pack by link is not available (see below).
-- The Android app has been tested in an emulator, the iOS app on one iPhone, not yet on a range of
-  real devices.
 - The iOS app is not signed and not in the App Store; it is installed by sideloading (see above).
 - The iOS app does not appear in the share sheet yet: that needs a Share Extension, which is still to
   come. The Android app does.
