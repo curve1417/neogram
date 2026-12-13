@@ -294,6 +294,18 @@ export interface PreviewingFile {
   encrypted?: boolean;
 }
 
+/**
+ * What another app shared into Neogram through the system share sheet (src/services/shareTarget.ts).
+ * ShareTargetModal asks which chat it goes to; that chat's composer then takes the files and text
+ * as a draft, for the user to add to and send.
+ */
+export interface IncomingShare {
+  files: File[];
+  text: string;
+  /** Set once a chat is picked; its composer picks the share up from here */
+  targetRoomId?: RoomId;
+}
+
 export interface MyLiveShare {
   roomId: RoomId;
   beaconInfoEventId: EventId;
@@ -391,6 +403,7 @@ interface ChatState {
   previewingFile: PreviewingFile | null;
   pendingDelete: { roomId: RoomId; eventIds: EventId[] } | null;
   pendingForward: { sourceRoomId: RoomId; eventIds: EventId[] } | null;
+  incomingShare: IncomingShare | null;
   notificationPrefs: NotificationPrefs;
   contextMenu: ContextMenuState | null;
 
@@ -571,6 +584,9 @@ interface ChatState {
   confirmPendingDelete: () => Promise<void>;
   openForwardModal: (sourceRoomId: RoomId, eventIds: EventId[]) => void;
   closeForwardModal: () => void;
+  setIncomingShare: (share: IncomingShare | null) => void;
+  /** Sends the incoming share to a chat: opens it, and its composer takes the share as a draft */
+  shareIntoRoom: (roomId: RoomId) => void;
   forwardMessagesToRooms: (
     targetRoomIds: RoomId[],
     options?: { hideSender?: boolean }
@@ -908,6 +924,7 @@ export const useChatStore = create<ChatState>((set, get) => {
     previewingFile: null,
     pendingDelete: null,
     pendingForward: null,
+    incomingShare: null,
     notificationPrefs: loadNotificationPrefs(),
     contextMenu: null,
 
@@ -1998,6 +2015,15 @@ export const useChatStore = create<ChatState>((set, get) => {
     },
 
     closeForwardModal: () => set({ pendingForward: null }),
+
+    setIncomingShare: (incomingShare) => set({ incomingShare }),
+
+    shareIntoRoom: (roomId) => {
+      const share = get().incomingShare;
+      if (!share) return;
+      set({ incomingShare: { ...share, targetRoomId: roomId } });
+      get().selectRoom(roomId);
+    },
 
     forwardMessagesToRooms: async (targetRoomIds, options) => {
       const { pendingForward, timelines, users } = get();
