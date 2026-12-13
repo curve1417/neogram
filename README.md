@@ -4,11 +4,12 @@
 
 # Neogram
 
-A [Matrix](https://matrix.org) client for the web and Android, with a look and feel inspired by Telegram.
+A [Matrix](https://matrix.org) client for the web, Android and iOS, with a look and feel inspired by
+Telegram.
 
 Neogram runs in the browser. It can start in **Demo Mode**, with sample chats and no account, or you can
-sign in to any Matrix homeserver. The same code is also packaged as an Android app, which always starts
-at the sign-in form.
+sign in to any Matrix homeserver. The same code is also packaged as an Android and an iOS app, which
+always start at the sign-in form.
 
 ## Features
 
@@ -44,6 +45,7 @@ The app opens in Demo Mode. Use the sign-in option to connect to a real homeserv
 | `npm run test:watch`   | Runs the tests on every change                                |
 | `npm run typecheck`    | Type-checks without building                                  |
 | `npm run android:sync` | Builds the app without Demo Mode and copies it into `android/` |
+| `npm run ios:sync`     | Builds the app without Demo Mode and copies it into `ios/`     |
 
 `VITE_DEMO_ONLY=true npm run build` builds a Demo-Mode-only version with no sign-in. That is the
 version published to GitHub Pages.
@@ -70,6 +72,24 @@ cd android
 The APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. Run `npm run android:sync`
 again after every change in `src/`, the APK only contains the app as it was when it was built.
 
+## iOS app
+
+The app in `ios/` is the same kind of Capacitor shell for iPhone and iPad, running the web app in
+WebKit. It needs iOS 16 or newer. Building it needs a Mac with Xcode, so GitHub does it instead: the
+**iOS app** workflow (`.github/workflows/ios.yml`) builds an unsigned `Neogram.ipa` on every push that
+changes the app, and keeps it for 14 days under the run's **Artifacts**.
+
+An unsigned app cannot be installed as it is. A sideloading tool such as
+[AltStore](https://altstore.io) (the classic version, with AltServer on a Mac or PC) signs it with your
+own Apple ID and installs it. With a free Apple ID the app runs for 7 days and AltStore refreshes it while
+AltServer is reachable on the same network.
+
+On a Mac with Xcode you can also build it yourself:
+
+```sh
+npm run ios:sync              # build the web app and copy it into ios/
+open ios/App/App.xcodeproj    # then pick a device and press Run
+```
 Every pull request and every push to `main` builds the same APK in CI, as the artifact
 `neogram-android-debug` on the workflow run. There is also a nightly build from the latest `main`:
 its APK is on the runs of the **Nightly** workflow under **Actions**, named
@@ -87,6 +107,7 @@ src/
   styles/      Global styles and design tokens
   types/       Matrix types used across the app
 android/       Capacitor project for the Android app
+ios/           Capacitor project for the iOS app
 public/        Files served as they are, such as the icon
 ```
 
@@ -95,14 +116,18 @@ live mode are two implementations of it.
 
 ## Known issues and limitations
 
-**Android app**
+**Android and iOS apps**
 
-- Signing in with SSO does not work inside the app: the homeserver sends the browser back to an
+- Signing in with SSO does not work inside the apps: the homeserver sends the browser back to an
   address the app cannot receive. Password and access token sign-in work.
-- No push notifications yet. The app only receives messages while it is open.
+- No push notifications yet. The apps only receive messages while they are open. On iOS, push would
+  also need a paid Apple developer account.
 - Voice and video calls are not implemented; the call button only shows a notice.
+- Live location is only sent while the app is open on screen, not from the background.
 - Importing a Telegram sticker pack by link is not available (see below).
-- So far tested in an Android emulator, not yet on a range of real devices.
+- The Android app has been tested in an emulator, the iOS app on one iPhone, not yet on a range of
+  real devices.
+- The iOS app is not signed and not in the App Store; it is installed by sideloading (see above).
 
 **Everywhere**
 

@@ -14,9 +14,10 @@ export default defineConfig(({ mode }) => ({
   // Relative, so one build works under getwisp.github.io/neogram/ and at the root of a custom domain
   base: './',
   plugins: [react()],
-  // `--mode android` builds what the Android app wraps: sign-in only, no Demo Mode (src/config/hosting.ts).
-  // Set here rather than in an .env file, which .gitignore keeps out of the repository
-  define: mode === 'android' ? { 'import.meta.env.VITE_LIVE_ONLY': JSON.stringify('true') } : {},
+  // `--mode app` builds what the Android and iOS apps wrap: sign-in only, no Demo Mode
+  // (src/config/hosting.ts). Set here rather than in an .env file, which .gitignore keeps out of the
+  // repository
+  define: mode === 'app' ? { 'import.meta.env.VITE_LIVE_ONLY': JSON.stringify('true') } : {},
   server: {
     proxy: telegramProxy,
   },

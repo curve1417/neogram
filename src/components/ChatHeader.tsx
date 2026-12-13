@@ -220,28 +220,31 @@ export function ChatHeader({ room }: ChatHeaderProps) {
               >
                 <X size={20} />
               </button>
-              <span>
+              <span className="selection-bar-count">
                 {selectedEventIds.length} selected
               </span>
             </div>
+            {/* On phones the buttons show their icon only (global.css), so the label is also the aria-label */}
             <div className="selection-bar-actions">
               <button
                 type="button"
                 className="pill-action-btn"
                 onClick={() => openForwardModal(room.roomId, selectedEventIds)}
                 title="Forward selected messages to any chat"
+                aria-label="Forward"
               >
-                <Forward size={15} /> Forward
+                <Forward size={15} /> <span className="pill-action-label">Forward</span>
               </button>
-              <button type="button" className="pill-action-btn" onClick={handleCopySelected}>
-                <Copy size={15} /> Copy
+              <button type="button" className="pill-action-btn" onClick={handleCopySelected} aria-label="Copy">
+                <Copy size={15} /> <span className="pill-action-label">Copy</span>
               </button>
               <button
                 type="button"
                 className="pill-action-btn danger"
                 onClick={() => requestDeleteMessages(room.roomId, selectedEventIds)}
+                aria-label="Delete"
               >
-                <Trash2 size={15} /> Delete
+                <Trash2 size={15} /> <span className="pill-action-label">Delete</span>
               </button>
             </div>
           </div>

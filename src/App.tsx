@@ -19,6 +19,7 @@ import { useMediaQuery } from './hooks/useMediaQuery';
 import { useNotifications } from './hooks/useNotifications';
 import { consumePendingSsoServer } from './services/sessionStorage';
 import { loginWithSsoToken } from './services/matrixAuth';
+import { followNativeKeyboard } from './services/nativeKeyboard';
 
 // Lazy-loaded drawers & modals (fetched only when opened to keep initial load snappy)
 const LeftDrawer = lazy(() => import('./components/LeftDrawer').then((m) => ({ default: m.LeftDrawer })));
@@ -145,6 +146,9 @@ export function App() {
   const roomLinkTarget = useChatStore((s) => s.roomLinkTarget);
 
   useNotifications();
+
+  // In the apps: no form bar above the iOS keyboard, and the page knows when the keyboard is up
+  useEffect(() => followNativeKeyboard(), []);
 
   const setInChatSearchOpen = useChatStore((s) => s.setInChatSearchOpen);
   const focusGlobalSearch = useChatStore((s) => s.focusGlobalSearch);

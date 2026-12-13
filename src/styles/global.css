@@ -4,6 +4,15 @@
   box-sizing: border-box;
 }
 
+/* The phone's safe-area insets (notch, status bar, home indicator), readable from script too
+   (src/hooks/useFitInViewport.ts). Zero on screens without them */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
+
 html,
 body,
 #root {
@@ -2011,6 +2020,15 @@ a:hover {
   padding: 6px;
   z-index: 60;
   animation: popIn 110ms var(--ease-spring);
+  /* A long press opens this menu under the finger that is still down; without these the press
+     goes on to select the menu's text or open the system callout */
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.context-menu input {
+  -webkit-user-select: text;
+  user-select: text;
 }
 .context-react-strip {
   display: flex;
@@ -3269,35 +3287,105 @@ a:hover {
   z-index: 80;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
   animation: fadeIn 150ms ease-out;
 }
+/* Below the status bar and clear of the notch: up there iOS keeps taps for itself */
 .lightbox-top {
+  position: relative;
+  z-index: 5;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 20px;
+  gap: 12px;
+  padding: max(14px, var(--safe-top)) max(20px, var(--safe-right)) 14px max(20px, var(--safe-left));
   color: #ffffff;
+  transition: opacity 160ms ease;
 }
+.lightbox-meta {
+  min-width: 0;
+}
+.lightbox-sender,
+.lightbox-file {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lightbox-file {
+  font-size: 12.5px;
+  opacity: 0.72;
+}
+/* The image takes every touch itself (Lightbox.tsx): pinch, double tap, swipe, pull down */
 .lightbox-stage {
   flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding: 20px max(20px, var(--safe-right)) max(20px, var(--safe-bottom)) max(20px, var(--safe-left));
   gap: 14px;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 .lightbox-stage img {
   max-width: min(92vw, 920px);
   max-height: 74vh;
   border-radius: 14px;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+  will-change: transform;
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
 }
 .lightbox-caption {
   color: rgba(255, 255, 255, 0.88);
   font-size: 14.5px;
   max-width: 640px;
   text-align: center;
+  transition: opacity 160ms ease;
+}
+/* A tap hides the bars to look at the image alone, and they stay out of a pull to close */
+.lightbox-shell.chrome-hidden .lightbox-top,
+.lightbox-shell.chrome-hidden .lightbox-nav-btn,
+.lightbox-shell.chrome-hidden .lightbox-caption {
+  opacity: 0;
+  pointer-events: none;
+}
+/* Phones: the image goes edge to edge, the bars float over it */
+@media (max-width: 780px) {
+  .lightbox-top {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    background: linear-gradient(rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0));
+    padding-bottom: 24px;
+  }
+  .lightbox-stage {
+    padding: 0;
+  }
+  .lightbox-stage img {
+    max-width: 100vw;
+    max-height: 100dvh;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .lightbox-caption {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    max-width: none;
+    padding: 28px max(16px, var(--safe-right)) max(16px, var(--safe-bottom)) max(16px, var(--safe-left));
+    background: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.6));
+  }
+}
+/* Touch screens swipe between the images of an album instead */
+@media (hover: none) and (pointer: coarse) {
+  .lightbox-nav-btn {
+    display: none;
+  }
 }
 
 /* Toast — floats cleanly above the message input pill without blocking typing */
@@ -5164,6 +5252,11 @@ html {
   .composer-dock {
     padding-bottom: calc(12px + env(safe-area-inset-bottom));
   }
+  /* The keyboard covers the home indicator, so the room kept for it would be an empty band between
+     the composer and the keyboard. `keyboard-open` comes from src/services/nativeKeyboard.ts */
+  .keyboard-open .composer-dock {
+    padding-bottom: 12px;
+  }
   .left-drawer,
   .info-drawer {
     padding-top: env(safe-area-inset-top);
@@ -5179,6 +5272,31 @@ html {
     color: var(--text-muted);
   }
   .header-bridge-pill-label {
+    display: none;
+  }
+  /* Selecting messages: round icon buttons, so the count stays on one line beside them */
+  .selection-bar {
+    gap: 8px;
+  }
+  .selection-bar-left {
+    min-width: 0;
+    gap: 6px;
+  }
+  .selection-bar-count {
+    white-space: nowrap;
+  }
+  .selection-bar-actions .pill-action-btn {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .selection-bar-actions .pill-action-btn svg {
+    width: 18px;
+    height: 18px;
+  }
+  .pill-action-label {
     display: none;
   }
 }
@@ -5719,14 +5837,6 @@ html {
 }
 .lightbox-stage {
   position: relative;
-}
-.lightbox-stage img {
-  cursor: zoom-in;
-  transition: transform 200ms var(--ease-spring);
-}
-.lightbox-stage img.zoomed {
-  transform: scale(1.75);
-  cursor: zoom-out;
 }
 .lightbox-nav-btn {
   position: absolute;
