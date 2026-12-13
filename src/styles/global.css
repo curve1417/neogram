@@ -5193,6 +5193,31 @@ html {
   .header-bridge-pill-label {
     display: none;
   }
+  /* Selecting messages: round icon buttons, so the count stays on one line beside them */
+  .selection-bar {
+    gap: 8px;
+  }
+  .selection-bar-left {
+    min-width: 0;
+    gap: 6px;
+  }
+  .selection-bar-count {
+    white-space: nowrap;
+  }
+  .selection-bar-actions .pill-action-btn {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .selection-bar-actions .pill-action-btn svg {
+    width: 18px;
+    height: 18px;
+  }
+  .pill-action-label {
+    display: none;
+  }
 }
 @media (max-width: 480px) {
   .info-drawer {

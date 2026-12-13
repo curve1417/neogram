@@ -43,6 +43,12 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.CAMERA" />
-    <!-- A camera is welcome, not required: the app installs on devices without one -->
+    <!-- Sharing a location: asked for when the page wants it, like the microphone -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- The short buzz when a long press opens a menu (src/hooks/useLongPress.ts); granted without asking -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Welcome, not required: the app installs on devices without a camera or GPS -->
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 </manifest>

@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import {
   Archive,
   Bell,
@@ -386,37 +387,39 @@ export function LeftDrawer() {
 
           <div className="drawer-notif-section">
             <div className="drawer-section-label">Notifications</div>
-            <button
-              type="button"
-              className="menu-item-btn"
-              onClick={() => void handleToggleDesktopNotif()}
-            >
-              {notificationPrefs.desktopEnabled && permState === 'granted' ? (
-                <Bell size={17} color="var(--accent)" />
-              ) : (
-                <BellOff size={17} color="var(--text-secondary)" />
-              )}
-              <span style={{ flex: 1 }}>Desktop Alerts</span>
-              <span
-                className={`drawer-status-pill ${
-                  notificationPrefs.desktopEnabled && permState === 'granted'
-                    ? 'on'
-                    : permState === 'denied'
-                    ? 'blocked'
-                    : ''
-                }`}
+            {/* Left out in the Android and iOS apps, whose web views show no browser notifications,
+                and wherever else the browser has none: there it could only ever say N/A */}
+            {permState !== 'unsupported' && !Capacitor.isNativePlatform() && (
+              <button
+                type="button"
+                className="menu-item-btn"
+                onClick={() => void handleToggleDesktopNotif()}
               >
-                {permState === 'unsupported'
-                  ? 'N/A'
-                  : permState === 'denied'
-                  ? 'Blocked'
-                  : notificationPrefs.desktopEnabled && permState === 'granted'
-                  ? 'On'
-                  : permState === 'default'
-                  ? 'Enable'
-                  : 'Off'}
-              </span>
-            </button>
+                {notificationPrefs.desktopEnabled && permState === 'granted' ? (
+                  <Bell size={17} color="var(--accent)" />
+                ) : (
+                  <BellOff size={17} color="var(--text-secondary)" />
+                )}
+                <span style={{ flex: 1 }}>Desktop Alerts</span>
+                <span
+                  className={`drawer-status-pill ${
+                    notificationPrefs.desktopEnabled && permState === 'granted'
+                      ? 'on'
+                      : permState === 'denied'
+                      ? 'blocked'
+                      : ''
+                  }`}
+                >
+                  {permState === 'denied'
+                    ? 'Blocked'
+                    : notificationPrefs.desktopEnabled && permState === 'granted'
+                    ? 'On'
+                    : permState === 'default'
+                    ? 'Enable'
+                    : 'Off'}
+                </span>
+              </button>
+            )}
 
             <button
               type="button"

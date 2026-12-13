@@ -119,6 +119,7 @@ live mode are two implementations of it.
 - No push notifications yet. The apps only receive messages while they are open. On iOS, push would
   also need a paid Apple developer account.
 - Voice and video calls are not implemented; the call button only shows a notice.
+- Live location is only sent while the app is open on screen, not from the background.
 - Importing a Telegram sticker pack by link is not available (see below).
 - The Android app has been tested in an emulator, the iOS app on one iPhone, not yet on a range of
   real devices.
