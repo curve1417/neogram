@@ -19,6 +19,7 @@ import { useMediaQuery } from './hooks/useMediaQuery';
 import { useNotifications } from './hooks/useNotifications';
 import { consumePendingSsoServer } from './services/sessionStorage';
 import { loginWithSsoToken } from './services/matrixAuth';
+import { listenForSharedContent } from './services/shareTarget';
 
 // Lazy-loaded drawers & modals (fetched only when opened to keep initial load snappy)
 const LeftDrawer = lazy(() => import('./components/LeftDrawer').then((m) => ({ default: m.LeftDrawer })));
@@ -39,6 +40,9 @@ const VideoNoteRecorderModal = lazy(() => import('./components/VideoNoteRecorder
 const ShortcutsModal = lazy(() => import('./components/ShortcutsModal').then((m) => ({ default: m.ShortcutsModal })));
 const DeleteConfirmModal = lazy(() => import('./components/DeleteConfirmModal').then((m) => ({ default: m.DeleteConfirmModal })));
 const ForwardModal = lazy(() => import('./components/ForwardModal').then((m) => ({ default: m.ForwardModal })));
+const ShareTargetModal = lazy(() =>
+  import('./components/ShareTargetModal').then((m) => ({ default: m.ShareTargetModal })),
+);
 const EditSpaceModal = lazy(() => import('./components/EditSpaceModal').then((m) => ({ default: m.EditSpaceModal })));
 const KnockRoomModal = lazy(() => import('./components/KnockRoomModal').then((m) => ({ default: m.KnockRoomModal })));
 const JoinRequestsModal = lazy(() => import('./components/JoinRequestsModal').then((m) => ({ default: m.JoinRequestsModal })));
@@ -139,8 +143,13 @@ export function App() {
   const joinRequestRoomId = useChatStore((s) => s.joinRequestRoomId);
   const upgradeTargetId = useChatStore((s) => s.upgradeTargetId);
   const roomLinkTarget = useChatStore((s) => s.roomLinkTarget);
+  // Content shared from another app waits for a chat to be picked, and for sign-in first if needed
+  const shareAwaitsChat = useChatStore((s) => Boolean(s.incomingShare && !s.incomingShare.targetRoomId));
 
   useNotifications();
+
+  // In the Android app, content shared to Neogram from other apps (src/services/shareTarget.ts)
+  useEffect(() => listenForSharedContent(), []);
 
   const setInChatSearchOpen = useChatStore((s) => s.setInChatSearchOpen);
   const focusGlobalSearch = useChatStore((s) => s.focusGlobalSearch);
@@ -521,6 +530,11 @@ export function App() {
         {pendingForward && (
           <DialogGuard>
             <ForwardModal />
+          </DialogGuard>
+        )}
+        {shareAwaitsChat && !loginModalOpen && (
+          <DialogGuard>
+            <ShareTargetModal />
           </DialogGuard>
         )}
         {addToSpaceTarget && (

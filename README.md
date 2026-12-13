@@ -21,6 +21,7 @@ always start at the sign-in form.
 - Spaces shown as chat folders, join requests, room upgrades
 - Search inside chats and in the Matrix directory
 - A phone layout: long press for menus, back gesture, safe areas around the notch
+- In the Android app: share photos, videos, files and links from other apps into a chat
 
 ## Getting started
 
@@ -124,6 +125,8 @@ live mode are two implementations of it.
 - The Android app has been tested in an emulator, the iOS app on one iPhone, not yet on a range of
   real devices.
 - The iOS app is not signed and not in the App Store; it is installed by sideloading (see above).
+- The iOS app does not appear in the share sheet yet: that needs a Share Extension, which is still to
+  come. The Android app does.
 
 **Everywhere**
 

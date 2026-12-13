@@ -2,6 +2,7 @@ import {
   lazy,
   Suspense,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -186,6 +187,8 @@ export function Composer({ room, events }: ComposerProps) {
   const setVideoNoteRecorderOpen = useChatStore((s) => s.setVideoNoteRecorderOpen);
   const showToast = useChatStore((s) => s.showToast);
   const adapterMode = useChatStore((s) => s.adapterMode);
+  const incomingShare = useChatStore((s) => s.incomingShare);
+  const setIncomingShare = useChatStore((s) => s.setIncomingShare);
 
   const [text, setText] = useState(room.draft ?? '');
   const [cursorPos, setCursorPos] = useState((room.draft ?? '').length);
@@ -1207,6 +1210,29 @@ export function Composer({ room, events }: ComposerProps) {
       }
     };
   }, []);
+
+  // Content shared from another app into this chat (ShareTargetModal): its files are staged as
+  // attachments and its text joins the draft, so the user can add a caption and send. A locked
+  // chat (below) takes nothing: ShareTargetModal does not offer it, and stageLocalFile is only
+  // defined past the locked composers' early return
+  const takeIncomingShare = useEffectEvent(() => {
+    if (!incomingShare || incomingShare.targetRoomId !== room.roomId) return;
+    setIncomingShare(null);
+    if (room.tombstone || room.readOnly) return;
+    for (const file of incomingShare.files) void stageLocalFile(file);
+    if (incomingShare.text) {
+      // The chat's saved draft, not `text`: when picking the chat just switched rooms, `text` still
+      // holds the previous chat's draft for this one render
+      const draft = room.draft ?? '';
+      const next = draft ? `${draft}\n${incomingShare.text}` : incomingShare.text;
+      setText(next);
+      setCursorPos(next.length);
+      setRoomDraft(room.roomId, next);
+    }
+  });
+  useEffect(() => {
+    takeIncomingShare();
+  }, [incomingShare, room.roomId]);
 
   // Locked composers return after the last hook: an earlier return would change the hook
   // count between renders and crash the whole app when a room becomes read-only or upgraded
