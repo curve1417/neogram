@@ -74,7 +74,8 @@ export interface MatrixClientAdapter {
   stop?(): void;
   /**
    * Stops the client and deletes what it keeps on this device: the stored sync (rooms and
-   * messages) and the encryption keys. For signing out, after the server has ended the session.
+   * messages), the encryption keys and the media cache. For signing out, after the server has
+   * ended the session.
    */
   deleteLocalData?(): Promise<void>;
   sendTyping?(roomId: RoomId, typing: boolean): void;

@@ -58,6 +58,7 @@ import {
   encryptMatrixAttachment,
   uploadMatrixMedia,
 } from './matrixMedia';
+import { clearMediaCacheStorage, pruneMediaCache } from './mediaCache';
 import { parseGeoUri } from '../utils/location';
 import { compileTelegramMarkdownToMatrixHtml } from '../utils/markdownToMatrixHtml';
 import {
@@ -909,6 +910,8 @@ export class MatrixJsSdkAdapter implements MatrixClientAdapter {
       // keys with it. Asking for persistent storage keeps it (Chrome decides by itself, Firefox
       // asks the user once; the apps' web views keep their data anyway)
       void navigator.storage?.persist?.().catch(() => false);
+      // Media unseen for longer than the user keeps it goes now, not only when the next file comes
+      void pruneMediaCache();
 
       // The sync is kept in IndexedDB, so a restart shows the rooms and messages straight away and
       // only asks the server for what is new since. Without IndexedDB, or if it cannot be opened,
@@ -1075,15 +1078,17 @@ export class MatrixJsSdkAdapter implements MatrixClientAdapter {
     // An open connection to a database holds up its deletion, so it gets a few seconds and signing
     // out goes on without it after that; the data is then left for the browser to clear
     const giveUp = new Promise<void>((resolve) => window.setTimeout(resolve, 5_000));
-    if (client) {
-      // The stored sync and both databases of the Rust crypto store, under this device's names
-      await Promise.race([
-        client.clearStores({ cryptoDatabasePrefix: cryptoStorePrefix(this.session.deviceId) }).catch((err) => {
+    await Promise.race([
+      Promise.all([
+        // The stored sync and both databases of the Rust crypto store, under this device's names
+        client?.clearStores({ cryptoDatabasePrefix: cryptoStorePrefix(this.session.deviceId) }).catch((err) => {
           console.warn('[Neogram] Could not delete the data kept for this session:', err);
         }),
-        giveUp,
-      ]);
-    }
+        // The media kept on the device (still encrypted where it was), so the next account starts empty
+        clearMediaCacheStorage(),
+      ]),
+      giveUp,
+    ]);
   }
 
   sendTyping(roomId: RoomId, typing: boolean): void {

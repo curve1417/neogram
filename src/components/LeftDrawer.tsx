@@ -8,6 +8,7 @@ import {
   Check,
   Eye,
   EyeOff,
+  HardDrive,
   Keyboard,
   Layers,
   Lock,
@@ -57,6 +58,7 @@ export function LeftDrawer() {
   const setNewChatOpen = useChatStore((s) => s.setNewChatOpen);
   const setNewChatMode = useChatStore((s) => s.setNewChatMode);
   const setAppearanceOpen = useChatStore((s) => s.setAppearanceOpen);
+  const setStorageUsageOpen = useChatStore((s) => s.setStorageUsageOpen);
   const setLoginModalOpen = useChatStore((s) => s.setLoginModalOpen);
   const setSecurityModalOpen = useChatStore((s) => s.setSecurityModalOpen);
   const setShortcutsOpen = useChatStore((s) => s.setShortcutsOpen);
@@ -331,6 +333,21 @@ export function LeftDrawer() {
               </div>
             </div>
           </button>
+
+          {/* The media cache belongs to a signed-in account; the GitHub Pages demo never has one */}
+          {!DEMO_ONLY && (
+            <button
+              type="button"
+              className="menu-item-btn"
+              onClick={() => {
+                setStorageUsageOpen(true);
+                setOpen(false);
+              }}
+            >
+              <HardDrive size={18} color="var(--text-secondary)" />
+              Storage Usage
+            </button>
+          )}
 
           <button
             type="button"
