@@ -1228,6 +1228,11 @@ export const useChatStore = create<ChatState>((set, get) => {
       if (current) {
         await logoutMatrixSession(current);
       }
+      // The session's stored rooms and messages and its encryption keys stay on the device
+      // otherwise, long after the server has forgotten the device
+      if (activeAdapter.mode === 'live') {
+        await activeAdapter.deleteLocalData?.();
+      }
       clearMatrixSession();
       set({
         session: null,

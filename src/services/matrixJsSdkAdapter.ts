@@ -431,6 +431,15 @@ function formatRoomSystemNotice(
 }
 
 /**
+ * What a session keeps on this device is named after its device ID, so each sign-in (a new device)
+ * starts with its own and signing out deletes exactly that one. The sync store's IndexedDB
+ * database is `matrix-js-sdk:<name>`; the crypto store's are `<prefix>::matrix-sdk-crypto` and
+ * `<prefix>::matrix-sdk-crypto-meta`.
+ */
+const syncStoreName = (deviceId: string) => `neogram-sync-${deviceId}`;
+const cryptoStorePrefix = (deviceId: string) => `neogram-crypto-${deviceId}`;
+
+/**
  * Live Matrix adapter backed by `matrix-js-sdk` + `@matrix-org/matrix-sdk-crypto-wasm`.
  * Dynamically imports the SDK so Demo Mode never loads the 7.8 MB WASM crypto bundle.
  */
@@ -472,6 +481,11 @@ export class MatrixJsSdkAdapter implements MatrixClientAdapter {
   private failedReplyIds = new Set<EventId>();
   private rebuildTimer: number | null = null;
   private stopped = false;
+  /** The client's sync kept in IndexedDB (rooms, timelines, account data), once it opened */
+  private syncStore: MatrixSdk.IndexedDBStore | null = null;
+  private readonly saveSyncWhenHidden = () => {
+    if (document.visibilityState === 'hidden') void this.syncStore?.save(true).catch(() => {});
+  };
 
   constructor(session: MatrixSession) {
     this.session = session;
@@ -873,38 +887,65 @@ export class MatrixJsSdkAdapter implements MatrixClientAdapter {
       this.sdkModule = sdk;
       this.cryptoApiModule = cryptoApiMod;
 
-      const client = sdk.createClient({
-        baseUrl: this.session.baseUrl,
-        accessToken: this.session.accessToken,
-        userId: this.session.userId,
-        deviceId: this.session.deviceId,
-        timelineSupport: true,
-        cryptoCallbacks: {
-          getSecretStorageKey: async ({ keys }) => {
-            if (!this.pendingSecretStorageKey) return null;
-            const keyId = Object.keys(keys)[0];
-            if (!keyId) return null;
-            return [keyId, this.pendingSecretStorageKey];
+      const makeClient = (store?: MatrixSdk.IndexedDBStore) =>
+        sdk.createClient({
+          baseUrl: this.session.baseUrl,
+          accessToken: this.session.accessToken,
+          userId: this.session.userId,
+          deviceId: this.session.deviceId,
+          timelineSupport: true,
+          ...(store ? { store } : {}),
+          cryptoCallbacks: {
+            getSecretStorageKey: async ({ keys }) => {
+              if (!this.pendingSecretStorageKey) return null;
+              const keyId = Object.keys(keys)[0];
+              if (!keyId) return null;
+              return [keyId, this.pendingSecretStorageKey];
+            },
           },
-        },
-      });
+        });
+
+      // Browsers may clear IndexedDB when space runs low, which would take this device's encryption
+      // keys with it. Asking for persistent storage keeps it (Chrome decides by itself, Firefox
+      // asks the user once; the apps' web views keep their data anyway)
+      void navigator.storage?.persist?.().catch(() => false);
+
+      // The sync is kept in IndexedDB, so a restart shows the rooms and messages straight away and
+      // only asks the server for what is new since. Without IndexedDB, or if it cannot be opened,
+      // the client keeps everything in memory and syncs from scratch, as it did before
+      const syncStore =
+        typeof indexedDB === 'undefined'
+          ? null
+          : new sdk.IndexedDBStore({
+              indexedDB: window.indexedDB,
+              localStorage: window.localStorage,
+              dbName: syncStoreName(this.session.deviceId),
+            });
+      let client = makeClient(syncStore ?? undefined);
+      if (syncStore) {
+        try {
+          await syncStore.startup();
+          this.syncStore = syncStore;
+        } catch (storeErr) {
+          console.warn('[Neogram] The stored sync could not be opened, syncing from scratch:', storeErr);
+          client = makeClient();
+        }
+      }
       this.client = client;
 
-      // Initialize Rust WASM E2EE crypto (with IndexedDB persistence, falling back to memory)
+      // The Rust crypto keeps this device's encryption keys in IndexedDB. There is no fallback to
+      // keys held in memory only: they would be new on every start under the same device ID, which
+      // the server and other devices know with the old keys, and encrypted chats would break. So
+      // without the store the session runs without encryption, and the sign-in panel says so
       try {
         await client.initRustCrypto({
           useIndexedDB: true,
-          cryptoDatabasePrefix: `neogram-crypto-${this.session.deviceId}`,
+          cryptoDatabasePrefix: cryptoStorePrefix(this.session.deviceId),
         });
         this.cryptoReady = true;
       } catch (cryptoErr) {
-        try {
-          await client.initRustCrypto({ useIndexedDB: false });
-          this.cryptoReady = true;
-        } catch (fallbackErr) {
-          console.warn('[Neogram] Rust crypto init failed, continuing without E2EE:', cryptoErr, fallbackErr);
-          this.cryptoReady = false;
-        }
+        console.warn('[Neogram] Rust crypto could not open its key store, continuing without E2EE:', cryptoErr);
+        this.cryptoReady = false;
       }
 
       if (this.stopped) {
@@ -986,6 +1027,10 @@ export class MatrixJsSdkAdapter implements MatrixClientAdapter {
       };
       this.notify();
 
+      // The store saves the sync every few minutes; a phone may close the app in between, so it
+      // also saves whenever the app goes to the background
+      document.addEventListener('visibilitychange', this.saveSyncWhenHidden);
+
       await client.startClient({
         initialSyncLimit: 40,
         lazyLoadMembers: true,
@@ -1014,12 +1059,31 @@ export class MatrixJsSdkAdapter implements MatrixClientAdapter {
       this.trustRefreshTimer = null;
     }
     this.typingNotifier.dispose();
+    document.removeEventListener('visibilitychange', this.saveSyncWhenHidden);
     if (this.client) {
       this.client.removeAllListeners();
       this.client.stopClient();
       this.client = null;
     }
     clearMediaCache();
+  }
+
+  async deleteLocalData(): Promise<void> {
+    const client = this.client;
+    this.stop();
+    this.syncStore = null;
+    // An open connection to a database holds up its deletion, so it gets a few seconds and signing
+    // out goes on without it after that; the data is then left for the browser to clear
+    const giveUp = new Promise<void>((resolve) => window.setTimeout(resolve, 5_000));
+    if (client) {
+      // The stored sync and both databases of the Rust crypto store, under this device's names
+      await Promise.race([
+        client.clearStores({ cryptoDatabasePrefix: cryptoStorePrefix(this.session.deviceId) }).catch((err) => {
+          console.warn('[Neogram] Could not delete the data kept for this session:', err);
+        }),
+        giveUp,
+      ]);
+    }
   }
 
   sendTyping(roomId: RoomId, typing: boolean): void {
