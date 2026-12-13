@@ -40,6 +40,7 @@ import { isTgsStickerMime, isVideoStickerMime, MatrixStickerImage } from './Matr
 import { PollCard } from './PollCard';
 import { ReplyThumbnail } from './ReplyThumbnail';
 import { RichMessageBody } from './RichMessageBody';
+import { useKeepTimelineItemMounted } from './timelineItemContext';
 import { VideoCard } from './VideoCard';
 import { VideoNoteCard } from './VideoNoteCard';
 
@@ -182,6 +183,8 @@ function VoicePlayer({
 
   const speed = VOICE_SPEEDS[speedIdx];
   const hasRealAudio = Boolean(audioUrl);
+  // Scrolling the message far away would otherwise unmount it and stop the playback
+  useKeepTimelineItemMounted(playing);
 
   useEffect(() => {
     return () => {

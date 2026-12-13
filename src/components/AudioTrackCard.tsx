@@ -3,6 +3,7 @@ import { Download, Loader2, Music, Pause, Play } from 'lucide-react';
 import { triggerBlobDownload, useMatrixMedia } from '../hooks/useMatrixMedia';
 import type { MessageMedia } from '../types/matrix';
 import { formatBytes, formatDuration } from '../utils/format';
+import { useKeepTimelineItemMounted } from './timelineItemContext';
 
 interface AudioTrackCardProps {
   media: MessageMedia;
@@ -20,6 +21,8 @@ export function AudioTrackCard({ media }: AudioTrackCardProps) {
   const [progress, setProgress] = useState(0);
   const [realDuration, setRealDuration] = useState<number>(media.durationSec ?? 0);
   const [pendingPlay, setPendingPlay] = useState(false);
+  // Scrolling the message far away would otherwise unmount it and stop the playback
+  useKeepTimelineItemMounted(playing);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const demoTimerRef = useRef<number | null>(null);
