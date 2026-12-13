@@ -126,11 +126,14 @@ describe('MatrixJsSdkAdapter on this device', () => {
     adapter.stop();
   });
 
-  it('deletes the stored sync and the encryption keys of this device when signing out', async () => {
+  it('deletes the stored sync, the encryption keys and the media cache when signing out', async () => {
+    const deleteCache = vi.fn(async () => true);
+    vi.stubGlobal('caches', { open: vi.fn(async () => ({ keys: async () => [] })), delete: deleteCache });
     const adapter = new MatrixJsSdkAdapter(session);
     await adapter.start();
     await adapter.deleteLocalData();
 
+    expect(deleteCache).toHaveBeenCalledWith('neogram-media');
     const client = sdk.clients[0];
     expect(client.stopClient).toHaveBeenCalled();
     expect(client.clearStores).toHaveBeenCalledWith({ cryptoDatabasePrefix: 'neogram-crypto-DEVICE1' });

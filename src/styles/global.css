@@ -2056,6 +2056,39 @@ a:hover {
   padding: 12px 18px 16px;
 }
 
+/* ==================== STORAGE USAGE (media cache) ==================== */
+.storage-usage-modal {
+  width: min(420px, calc(100vw - 32px));
+}
+.storage-usage-summary {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 0 2px;
+}
+.storage-usage-amount {
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.storage-usage-sub {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  text-align: center;
+}
+/* Four sizes; the segmented control it builds on has three columns */
+.suggest-mode-pills.storage-size-pills {
+  grid-template-columns: repeat(4, 1fr);
+}
+.storage-usage-note {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
 /* ==================== APPEARANCE MODAL ==================== */
 .appearance-modal {
   width: 100%;

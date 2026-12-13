@@ -376,6 +376,7 @@ interface ChatState {
   /** Versions the homeserver offers, loaded when the upgrade dialog first opens */
   roomVersions: { default: string; available: RoomVersionInfo[] } | null;
   appearanceOpen: boolean;
+  storageUsageOpen: boolean;
   loginModalOpen: boolean;
   securityModalOpen: boolean;
   shortcutsOpen: boolean;
@@ -476,6 +477,7 @@ interface ChatState {
   setInfoDrawerOpen: (open: boolean) => void;
   setNewChatOpen: (open: boolean) => void;
   setAppearanceOpen: (open: boolean) => void;
+  setStorageUsageOpen: (open: boolean) => void;
   setLoginModalOpen: (open: boolean) => void;
   setSecurityModalOpen: (open: boolean) => void;
   setShortcutsOpen: (open: boolean) => void;
@@ -891,6 +893,7 @@ export const useChatStore = create<ChatState>((set, get) => {
     upgradeTargetId: null,
     roomVersions: null,
     appearanceOpen: false,
+    storageUsageOpen: false,
     loginModalOpen: LIVE_ONLY && !initialSession,
     securityModalOpen: false,
     shortcutsOpen: false,
@@ -1197,6 +1200,7 @@ export const useChatStore = create<ChatState>((set, get) => {
     setNewChatOpen: (newChatOpen) =>
       set({ newChatOpen, ...(newChatOpen ? {} : { newChatSpaceId: null, newChatMode: null }) }),
     setAppearanceOpen: (appearanceOpen) => set({ appearanceOpen }),
+    setStorageUsageOpen: (storageUsageOpen) => set({ storageUsageOpen }),
     // A sign-in-only build has nothing to show behind the sign-in form, so it stays open until signed in
     setLoginModalOpen: (loginModalOpen) => set({ loginModalOpen: loginModalOpen || (LIVE_ONLY && !get().session) }),
     setSecurityModalOpen: (securityModalOpen) => set({ securityModalOpen }),

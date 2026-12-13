@@ -1,4 +1,5 @@
 import type { MatrixEncryptedFile } from '../types/matrix';
+import { readCachedMedia, storeCachedMedia } from './mediaCache';
 
 // ==================== Base64 helpers (Matrix unpadded standard base64) ====================
 
@@ -173,6 +174,47 @@ function sniffBinaryMime(bytes: Uint8Array): string | undefined {
   return undefined;
 }
 
+/**
+ * The bytes of a media file as the homeserver serves them (still encrypted for E2EE media): from
+ * the device's media cache when it has them (src/services/mediaCache.ts), otherwise from the first
+ * of `candidates` that answers, which then go into the cache. `cacheKey` names the file and its
+ * size (thumbnail or original).
+ */
+async function fetchMediaBytes(
+  candidates: string[],
+  accessToken: string,
+  cacheKey: string,
+): Promise<{ buf: ArrayBuffer; responseMime?: string }> {
+  const cached = await readCachedMedia(cacheKey);
+  if (cached) {
+    return { buf: cached.bytes, responseMime: cached.contentType?.split(';')[0]?.trim().toLowerCase() };
+  }
+
+  let res: Response | null = null;
+  let lastStatus = 0;
+  for (const candidateUrl of candidates) {
+    const attempt = await fetch(candidateUrl, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (attempt.ok) {
+      res = attempt;
+      break;
+    }
+    lastStatus = attempt.status;
+  }
+  if (!res) {
+    throw new Error(`Media download failed (HTTP ${lastStatus || 0})`);
+  }
+
+  const buf = await res.arrayBuffer();
+  const contentType = res.headers.get('content-type');
+  void storeCachedMedia(cacheKey, buf, contentType);
+  return { buf, responseMime: contentType?.split(';')[0]?.trim().toLowerCase() };
+}
+
+/** The media cache's name for a file in one size: the server's thumbnail or the original */
+const persistentMediaKey = (mxcUrl: string, size: 'thumb' | 'full') => `${mxcUrl}|${size}`;
+
 export function clearMediaCache() {
   for (const entry of blobUrlCache.values()) {
     URL.revokeObjectURL(entry.url);
@@ -228,25 +270,11 @@ export async function downloadMatrixMedia(params: {
             `${cleanBase}/_matrix/media/v3/download/${encServer}/${encMedia}`,
           ];
 
-    let res: Response | null = null;
-    let lastStatus = 0;
-    for (const candidateUrl of candidates) {
-      const attempt = await fetch(candidateUrl, {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-      if (attempt.ok) {
-        res = attempt;
-        break;
-      }
-      lastStatus = attempt.status;
-    }
-
-    if (!res) {
-      throw new Error(`Media download failed (HTTP ${lastStatus || 0})`);
-    }
-
-    const buf = await res.arrayBuffer();
-    const responseMime = res.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
+    const { buf, responseMime } = await fetchMediaBytes(
+      candidates,
+      accessToken,
+      persistentMediaKey(mxcUrl, thumbnail && !encryptedFile ? 'thumb' : 'full'),
+    );
     let blob: Blob;
     let effectiveMime: string;
 
@@ -311,24 +339,11 @@ export async function downloadMatrixMediaBytes(params: {
     `${cleanBase}/_matrix/media/v3/download/${encServer}/${encMedia}`,
   ];
 
-  let res: Response | null = null;
-  let lastStatus = 0;
-  for (const candidateUrl of candidates) {
-    const attempt = await fetch(candidateUrl, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
-    if (attempt.ok) {
-      res = attempt;
-      break;
-    }
-    lastStatus = attempt.status;
-  }
-  if (!res) {
-    throw new Error(`Media download failed (HTTP ${lastStatus || 0})`);
-  }
-
-  const rawBuf = await res.arrayBuffer();
-  const responseMime = res.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
+  const { buf: rawBuf, responseMime } = await fetchMediaBytes(
+    candidates,
+    accessToken,
+    persistentMediaKey(mxcUrl, 'full'),
+  );
 
   if (encryptedFile) {
     const decrypted = await decryptMatrixAttachment(
