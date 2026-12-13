@@ -70,6 +70,9 @@ cd android
 The APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. Run `npm run android:sync`
 again after every change in `src/`, the APK only contains the app as it was when it was built.
 
+CI builds the same APK for every pull request and for every push to `main`, and attaches it to the
+workflow run as the artifact `neogram-android-debug`.
+
 ## Project structure
 
 ```

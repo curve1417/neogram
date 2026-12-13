@@ -1,8 +1,9 @@
 name: CI
 
 # Runs for pull requests into main and again for every push to main, so the same checks gate a
-# merge and then stay green on the branch that was merged into. A push to main also publishes the
-# demo build to GitHub Pages, once those checks have passed.
+# merge and then stay green on the branch that was merged into. Every run also builds the Android
+# app and attaches the debug APK. A push to main publishes the demo build to GitHub Pages once the
+# checks have passed.
 on:
   pull_request:
     branches: [main]
@@ -41,6 +42,49 @@ jobs:
       # `tsc -b` type-checks everything under src, tests included, before Vite bundles
       - name: Type-check and build
         run: npm run build
+
+  # The Android app is a Capacitor shell around the web build (see "Android app" in the README):
+  # `android:sync` builds the web app without Demo Mode and copies it into android/, then Gradle
+  # packs it into an APK.
+  android:
+    name: Build the Android app
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install exactly the locked dependencies
+        run: npm ci
+
+      # The Android project compiles with Java 21; the Gradle cache is keyed on the files in android/
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      # The runner image ships an Android SDK, but which platforms and build tools it carries
+      # changes, so the two this project pins are installed by name
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0'
+
+      - name: Build the web app and copy it into android/
+        run: npm run android:sync
+
+      - name: Build the debug APK
+        run: ./gradlew assembleDebug
+        working-directory: android
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: neogram-android-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
 
   # Only for a push to main, and only once the checks above have passed, so what goes live is a
   # commit that linted, passed its tests and built.
