@@ -185,6 +185,7 @@ export function Composer({ room, events }: ComposerProps) {
   const setInspectingPack = useChatStore((s) => s.setInspectingPack);
   const setVideoNoteRecorderOpen = useChatStore((s) => s.setVideoNoteRecorderOpen);
   const showToast = useChatStore((s) => s.showToast);
+  const adapterMode = useChatStore((s) => s.adapterMode);
 
   const [text, setText] = useState(room.draft ?? '');
   const [cursorPos, setCursorPos] = useState((room.draft ?? '').length);
@@ -1625,11 +1626,20 @@ export function Composer({ room, events }: ComposerProps) {
           setRecordingSec(1);
           return;
         } catch {
-          // Mic denied or unavailable — fall back cleanly to simulated demo voice note
+          // A signed-in account would send the simulated note below to a real room as a voice
+          // message without sound, so it records nothing there and says why
+          if (adapterMode === 'live') {
+            showToast('Microphone access denied — allow it for Neogram in the system settings');
+            return;
+          }
           showToast('Microphone unavailable — recording simulated voice note');
         }
+      } else if (adapterMode === 'live') {
+        showToast('Voice messages cannot be recorded on this device');
+        return;
       }
 
+      // Demo Mode only: a simulated voice note with a made-up waveform
       startLiveMeter(null);
       setRecordingSec(1);
       return;

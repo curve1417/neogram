@@ -38,4 +38,11 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Voice and video messages: the web view asks for these when the page wants the microphone
+         or camera, and Capacitor turns that into the system's permission prompt -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- A camera is welcome, not required: the app installs on devices without one -->
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
 </manifest>
