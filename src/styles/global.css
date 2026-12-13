@@ -884,17 +884,60 @@ a:hover {
   overflow-y: auto;
   position: relative;
   z-index: 1;
-  padding: 12px 16px 18px;
+  /* The space above and below the messages is part of the list's own layout (MessageList) */
+  padding: 0 16px;
   display: flex;
   flex-direction: column;
+  /* The list keeps what is on screen in place itself when older messages load in above */
+  overflow-anchor: none;
 }
 
 .timeline-inner {
+  position: relative;
   width: 100%;
   max-width: 740px;
   margin: auto auto 0;
   display: flex;
   flex-direction: column;
+}
+.timeline-inner-empty {
+  padding: 12px 0 18px;
+}
+
+/* One message, album or date divider of the list; a flex column like the list itself, so the
+   message keeps its alignment and its margins count towards the measured height */
+.timeline-item {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+.timeline-spacer {
+  flex-shrink: 0;
+}
+/* The date divider sticks to the top while its day is on screen; the item sticks rather than the
+   pill, which has to be in its parent's flow for that. -6px: 6px from the top less the pill's margin */
+.timeline-item.is-date {
+  position: sticky;
+  top: -6px;
+  z-index: 2;
+  pointer-events: none;
+}
+.timeline-item.is-date .date-divider {
+  position: static;
+  pointer-events: auto;
+}
+.timeline-history-slot {
+  position: absolute;
+  top: 12px;
+  left: 0;
+  right: 0;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.timeline-history-slot .timeline-history-pill {
+  margin: 0;
 }
 
 .date-divider {
@@ -5067,7 +5110,7 @@ a:hover {
     display: inline-flex;
   }
   .timeline-scroll {
-    padding: 10px 10px 14px;
+    padding: 0 10px;
   }
   .composer-dock {
     padding: 6px 10px 12px;
