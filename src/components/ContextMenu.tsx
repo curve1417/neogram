@@ -32,6 +32,7 @@ import {
 } from '../utils/emojiCatalog';
 import { USER_ACCOUNT_PACK_ROOM_ID } from '../utils/emojiStickers';
 import { formatTime } from '../utils/format';
+import { useFitInViewport } from '../hooks/useFitInViewport';
 import { Avatar } from './Avatar';
 import { MatrixStickerImage } from './MatrixStickerImage';
 
@@ -170,6 +171,13 @@ export function ContextMenu() {
     return [...recentList, ...smileys].slice(0, 48);
   }, [reactPickerOpen, reactSearch, recentEmojis, emojiSkinTone, emojiCatalogReady]);
 
+  // Measured after it renders and kept on screen, clear of the notch and home indicator
+  const fit = useFitInViewport<HTMLDivElement>(
+    menu?.x ?? 0,
+    menu?.y ?? 0,
+    `${menu?.kind}:${menu?.roomId}:${menu?.eventId}:${reactPickerOpen}:${seenListOpen}`,
+  );
+
   if (!menu) return null;
 
   const room = menu.kind === 'space' ? undefined : rooms.find((r) => r.roomId === menu.roomId);
@@ -182,23 +190,12 @@ export function ContextMenu() {
   const spacesWithRoom = room ? editableSpaces.filter((s) => room.spaceIds?.includes(s.roomId)) : [];
   const spacesWithoutRoom = room ? editableSpaces.filter((s) => !room.spaceIds?.includes(s.roomId)).slice(0, 3) : [];
 
-  const menuW = reactPickerOpen ? 276 : seenListOpen ? 256 : 234;
-  const menuH =
-    menu.kind === 'message'
-      ? reactPickerOpen
-        ? 410
-        : seenListOpen
-        ? 340
-        : 320
-      : 16 + 44 * (menu.kind === 'space' ? (space?.canEditChildren ? 3 : 1) : 4 + spacesWithRoom.length + spacesWithoutRoom.length);
-  const left = Math.min(menu.x, window.innerWidth - menuW - 12);
-  const top = Math.min(menu.y, window.innerHeight - menuH - 12);
-
   if (space) {
     return (
       <div
+        ref={fit.ref}
         className="context-menu"
-        style={{ left: Math.max(8, left), top: Math.max(8, top) }}
+        style={fit.style}
         onClick={(e) => e.stopPropagation()}
         role="menu"
       >
@@ -249,8 +246,9 @@ export function ContextMenu() {
     const isUnread = room.unreadCount > 0 || Boolean(room.markedUnread);
     return (
       <div
+        ref={fit.ref}
         className="context-menu"
-        style={{ left: Math.max(8, left), top: Math.max(8, top) }}
+        style={fit.style}
         onClick={(e) => e.stopPropagation()}
         role="menu"
       >
@@ -366,12 +364,9 @@ export function ContextMenu() {
 
   return (
     <div
+      ref={fit.ref}
       className="context-menu"
-      style={{
-        left: Math.max(8, left),
-        top: Math.max(8, top),
-        minWidth: reactPickerOpen ? 276 : undefined,
-      }}
+      style={{ ...fit.style, minWidth: reactPickerOpen ? 276 : undefined }}
       onClick={(e) => e.stopPropagation()}
       role="menu"
     >
