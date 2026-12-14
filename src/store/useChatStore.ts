@@ -21,6 +21,7 @@ import type {
   MatrixUser,
   MediaSourceDescriptor,
   MessageLinkPreview,
+  MessageMedia,
   RecoveryKeySetupResult,
   RoomId,
   RoomVersionInfo,
@@ -239,11 +240,14 @@ export interface SpaceRoomPreviewState {
 }
 
 export interface LightboxGalleryItem {
+  /** The image, or for a video its poster (empty when it has none) */
   url: string;
   caption: string;
   senderName: string;
   timestamp: number;
   filename: string;
+  /** Set for a video: the viewer downloads it itself, showing how far it has come */
+  video?: MessageMedia;
 }
 
 export interface LightboxImage extends LightboxGalleryItem {

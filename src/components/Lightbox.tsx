@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Download, X, ZoomIn, ZoomOut } from 'lucide-
 import { triggerBlobDownload } from '../hooks/useMatrixMedia';
 import { useChatStore } from '../store/useChatStore';
 import { formatTime } from '../utils/format';
+import { LightboxVideo } from './LightboxVideo';
 
 const MAX_SCALE = 4;
 /** How far a double tap, a click or the zoom button zooms in */
@@ -34,12 +35,22 @@ interface Point {
 type Gesture =
   | { kind: 'none' }
   // One pointer is down and has not moved far enough yet to say what it is doing
-  | { kind: 'pending'; start: Point; pointerType: string; onImage: boolean }
+  // `onVideo`: on a playing video, whose own controls take taps; only a drag is the viewer's
+  | { kind: 'pending'; start: Point; pointerType: string; onImage: boolean; onVideo: boolean; pointerId: number }
   | { kind: 'pan'; start: Point; from: View }
   // `focus` is the point of the image under the fingers, relative to the image's centre at scale 1
   | { kind: 'pinch'; startDistance: number; from: View; focus: Point }
   | { kind: 'swipe'; start: Point }
   | { kind: 'dismiss'; start: Point; lastY: number; lastTime: number; speed: number };
+
+/** Keeps the moves coming when a finger slides off the image. Throws if the pointer is already gone */
+function capturePointer(el: Element, pointerId: number) {
+  try {
+    el.setPointerCapture(pointerId);
+  } catch {
+    // The gesture still works while the pointer stays over the stage
+  }
+}
 
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const midpoint = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
@@ -52,6 +63,11 @@ export function Lightbox() {
   const gallery = lightbox?.gallery && lightbox.gallery.length > 1 ? lightbox.gallery : null;
   const currentIdx = gallery ? Math.min(Math.max(0, lightbox?.index ?? 0), gallery.length - 1) : 0;
   const activeItem = gallery ? gallery[currentIdx] : lightbox;
+  // A video is not zoomed: it can be swiped away and played, and downloaded once it has loaded
+  const video = activeItem?.video;
+  const isVideoRef = useRef(false);
+  isVideoRef.current = Boolean(video);
+  const [videoUrl, setVideoUrl] = useState<string | null>(null);
 
   // The zoom, and the drag that swipes to another image or pulls the viewer down to close it. Both
   // live in refs as well, so the pointer handlers read the current values mid-gesture
@@ -156,7 +172,7 @@ export function Lightbox() {
     setViewState(RESET);
     setDragState({ x: 0, y: 0 });
     setSettling(false);
-  }, [activeItem?.url]);
+  }, [activeItem?.url, activeItem?.video]);
 
   // Opening the viewer shows its bars again, and a pending single tap dies with it
   useEffect(() => {
@@ -192,6 +208,7 @@ export function Lightbox() {
     if (!open || !stage) return;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
+      if (isVideoRef.current) return;
       const scale = Math.min(MAX_SCALE, Math.max(1, viewRef.current.scale * Math.exp(-e.deltaY * 0.0015)));
       zoomAround({ x: e.clientX, y: e.clientY }, scale, false);
     };
@@ -207,6 +224,8 @@ export function Lightbox() {
   if (!lightbox || !activeItem) return null;
 
   const onTap = (at: Point, pointerType: string, onImage: boolean) => {
+    // A video still loading is not zoomed into; a tap on it does nothing
+    if (isVideoRef.current && onImage) return;
     if (pointerType === 'mouse') {
       // With a mouse a click on the image zooms, a click beside it closes the viewer
       if (onImage) toggleZoom(at);
@@ -233,15 +252,16 @@ export function Lightbox() {
     const target = e.target as Element;
     if (target.closest('button, .lightbox-caption')) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    // Keeps the moves coming when a finger slides off the image. Throws if the pointer is already gone
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      // The gesture still works while the pointer stays over the stage
-    }
+    // A press on a playing video is first left to the video, so its controls get their clicks: the
+    // stage only captures the pointer once it turns out to be a drag
+    const onVideo = target.tagName === 'VIDEO';
+    if (!onVideo) capturePointer(e.currentTarget, e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
-    if (pointers.current.size === 2) {
+    if (pointers.current.size === 2 && isVideoRef.current) {
+      // Two fingers on a video do nothing: it does not zoom
+      gesture.current = { kind: 'none' };
+    } else if (pointers.current.size === 2) {
       // A second finger: whatever the first one was doing becomes a pinch
       window.clearTimeout(tapTimer.current);
       lastTap.current = null;
@@ -261,7 +281,9 @@ export function Lightbox() {
         kind: 'pending',
         start: { x: e.clientX, y: e.clientY },
         pointerType: e.pointerType,
-        onImage: target === imgRef.current,
+        onImage: target === imgRef.current || Boolean(target.closest('.lightbox-video-loading')),
+        onVideo,
+        pointerId: e.pointerId,
       };
     }
   };
@@ -287,6 +309,7 @@ export function Lightbox() {
       const dx = now.x - g.start.x;
       const dy = now.y - g.start.y;
       if (Math.hypot(dx, dy) < TAP_SLOP) return;
+      if (g.onVideo) capturePointer(e.currentTarget, g.pointerId);
       if (viewRef.current.scale > 1) {
         gesture.current = { kind: 'pan', start: now, from: viewRef.current };
       } else if (g.pointerType === 'mouse') {
@@ -327,7 +350,8 @@ export function Lightbox() {
       }
       setView(clampView(viewRef.current), true);
     } else if (g.kind === 'pending') {
-      if (!cancelled) onTap({ x: e.clientX, y: e.clientY }, g.pointerType, g.onImage);
+      // A tap on a video belongs to its controls; one beside it is the viewer's
+      if (!cancelled && !g.onVideo) onTap({ x: e.clientX, y: e.clientY }, g.pointerType, g.onImage);
     } else if (g.kind === 'pan') {
       setView(clampView(viewRef.current), true);
     } else if (g.kind === 'swipe') {
@@ -351,6 +375,7 @@ export function Lightbox() {
 
   const pulled = Math.min(1, Math.abs(drag.y) / 400);
   const dragging = drag.x !== 0 || drag.y !== 0;
+  const downloadUrl = video ? videoUrl : activeItem.url;
 
   return (
     <div
@@ -358,7 +383,7 @@ export function Lightbox() {
       style={{ backgroundColor: `rgba(8, 10, 14, ${0.92 * (1 - pulled)})` }}
       role="dialog"
       aria-modal="true"
-      aria-label="Image preview"
+      aria-label={video ? 'Video preview' : 'Image preview'}
     >
       <div className="lightbox-top">
         <div className="lightbox-meta">
@@ -375,25 +400,29 @@ export function Lightbox() {
           </div>
         </div>
         <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+          {!video && (
+            <button
+              type="button"
+              className="icon-btn"
+              style={{ color: '#ffffff' }}
+              onClick={() => toggleZoom()}
+              aria-label={view.scale > 1 ? 'Zoom out' : 'Zoom in'}
+              title={view.scale > 1 ? 'Reset zoom' : 'Zoom in'}
+            >
+              {view.scale > 1 ? <ZoomOut size={20} /> : <ZoomIn size={20} />}
+            </button>
+          )}
           <button
             type="button"
             className="icon-btn"
             style={{ color: '#ffffff' }}
-            onClick={() => toggleZoom()}
-            aria-label={view.scale > 1 ? 'Zoom out' : 'Zoom in'}
-            title={view.scale > 1 ? 'Reset zoom' : 'Zoom in'}
-          >
-            {view.scale > 1 ? <ZoomOut size={20} /> : <ZoomIn size={20} />}
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
-            style={{ color: '#ffffff' }}
+            disabled={!downloadUrl}
             onClick={() => {
-              triggerBlobDownload(activeItem.url, activeItem.filename);
+              if (!downloadUrl) return;
+              triggerBlobDownload(downloadUrl, activeItem.filename);
               showToast(`Saved ${activeItem.filename}`);
             }}
-            aria-label="Download image"
+            aria-label={video ? 'Download video' : 'Download image'}
           >
             <Download size={20} />
           </button>
@@ -402,7 +431,7 @@ export function Lightbox() {
             className="icon-btn"
             style={{ color: '#ffffff' }}
             onClick={() => setLightbox(null)}
-            aria-label="Close image preview"
+            aria-label={video ? 'Close video preview' : 'Close image preview'}
           >
             <X size={22} />
           </button>
@@ -429,18 +458,31 @@ export function Lightbox() {
           </button>
         )}
 
-        <img
-          ref={imgRef}
-          src={activeItem.url}
-          alt={activeItem.caption || activeItem.filename}
-          draggable={false}
-          style={{
-            transform: `translate(${view.x + drag.x}px, ${view.y + drag.y}px) scale(${view.scale})`,
-            transition: settling ? 'transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1)' : 'none',
-            cursor: view.scale > 1 ? 'grab' : 'zoom-in',
-            borderRadius: view.scale > 1 || dragging ? 0 : undefined,
-          }}
-        />
+        {video ? (
+          <LightboxVideo
+            key={video.encryptedFile?.url ?? video.mxcUrl ?? video.previewUrl}
+            media={video}
+            poster={activeItem.url}
+            onLoaded={setVideoUrl}
+            style={{
+              transform: `translate(${drag.x}px, ${drag.y}px)`,
+              transition: settling ? 'transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1)' : 'none',
+            }}
+          />
+        ) : (
+          <img
+            ref={imgRef}
+            src={activeItem.url}
+            alt={activeItem.caption || activeItem.filename}
+            draggable={false}
+            style={{
+              transform: `translate(${view.x + drag.x}px, ${view.y + drag.y}px) scale(${view.scale})`,
+              transition: settling ? 'transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1)' : 'none',
+              cursor: view.scale > 1 ? 'grab' : 'zoom-in',
+              borderRadius: view.scale > 1 || dragging ? 0 : undefined,
+            }}
+          />
+        )}
 
         {gallery && (
           <button

@@ -1086,7 +1086,19 @@ export function MessageBubble({
           {/* Video attachment (m.video — authenticated / E2EE-decrypted with poster thumbnail) */}
           {hasVideo && event.content.media && (
             <>
-              <VideoCard media={event.content.media} />
+              <VideoCard
+                media={event.content.media}
+                onOpen={(posterUrl) =>
+                  setLightbox({
+                    url: posterUrl ?? '',
+                    caption: event.content.body,
+                    senderName: sender?.displayName ?? event.senderId,
+                    timestamp: event.originServerTs,
+                    filename: event.content.media!.name,
+                    video: event.content.media,
+                  })
+                }
+              />
               {!event.content.body && <div style={{ height: 18 }} />}
             </>
           )}

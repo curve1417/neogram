@@ -1,5 +1,6 @@
 import type { MatrixEncryptedFile } from '../types/matrix';
 import { readCachedMedia, storeCachedMedia } from './mediaCache';
+import { endMediaProgress, readBodyWithProgress, reportMediaProgress } from './mediaProgress';
 
 // ==================== Base64 helpers (Matrix unpadded standard base64) ====================
 
@@ -184,6 +185,8 @@ async function fetchMediaBytes(
   candidates: string[],
   accessToken: string,
   cacheKey: string,
+  /** The `mxc://` address to report download progress under (src/services/mediaProgress.ts) */
+  progressKey?: string,
 ): Promise<{ buf: ArrayBuffer; responseMime?: string }> {
   const cached = await readCachedMedia(cacheKey);
   if (cached) {
@@ -206,7 +209,16 @@ async function fetchMediaBytes(
     throw new Error(`Media download failed (HTTP ${lastStatus || 0})`);
   }
 
-  const buf = await res.arrayBuffer();
+  let buf: ArrayBuffer;
+  if (progressKey) {
+    try {
+      buf = await readBodyWithProgress(res, (p) => reportMediaProgress(progressKey, p));
+    } finally {
+      endMediaProgress(progressKey);
+    }
+  } else {
+    buf = await res.arrayBuffer();
+  }
   const contentType = res.headers.get('content-type');
   void storeCachedMedia(cacheKey, buf, contentType);
   return { buf, responseMime: contentType?.split(';')[0]?.trim().toLowerCase() };
@@ -270,10 +282,13 @@ export async function downloadMatrixMedia(params: {
             `${cleanBase}/_matrix/media/v3/download/${encServer}/${encMedia}`,
           ];
 
+    const fullSize = !(thumbnail && !encryptedFile);
     const { buf, responseMime } = await fetchMediaBytes(
       candidates,
       accessToken,
-      persistentMediaKey(mxcUrl, thumbnail && !encryptedFile ? 'thumb' : 'full'),
+      persistentMediaKey(mxcUrl, fullSize ? 'full' : 'thumb'),
+      // Only the original is worth a progress bar; thumbnails are small
+      fullSize ? mxcUrl : undefined,
     );
     let blob: Blob;
     let effectiveMime: string;

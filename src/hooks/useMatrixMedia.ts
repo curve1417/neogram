@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useChatStore } from '../store/useChatStore';
+import { subscribeMediaProgress, type MediaProgress } from '../services/mediaProgress';
 import type { MediaSourceDescriptor } from '../types/matrix';
 
 /**
@@ -60,6 +61,19 @@ export function useMatrixMedia(source?: MediaSourceDescriptor | null): {
   }, [directUrl, mxcKey, source?.thumbnail, source?.mimeType, resolveMediaUrl]);
 
   return { url: resolvedUrl, loading, error };
+}
+
+/** How far the download of `mxcUrl` has come while `active`, or null before the first bytes */
+export function useMediaDownloadProgress(mxcUrl: string | null | undefined, active: boolean): MediaProgress | null {
+  const [progress, setProgress] = useState<MediaProgress | null>(null);
+  useEffect(() => {
+    if (!mxcUrl || !active) {
+      setProgress(null);
+      return;
+    }
+    return subscribeMediaProgress(mxcUrl, setProgress);
+  }, [mxcUrl, active]);
+  return progress;
 }
 
 export function triggerBlobDownload(url: string, filename: string) {

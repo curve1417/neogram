@@ -7,9 +7,14 @@ import { formatBytes, formatDuration } from '../utils/format';
 
 interface VideoCardProps {
   media: MessageMedia;
+  /**
+   * Opens the video in the full-screen viewer, with its poster to show while it loads. Without it
+   * the video plays inside the card. GIFs always loop inside the card
+   */
+  onOpen?: (posterUrl: string | null) => void;
 }
 
-export function VideoCard({ media }: VideoCardProps) {
+export function VideoCard({ media, onOpen }: VideoCardProps) {
   const isGif = Boolean(media.isGif);
   const [revealed, setRevealed] = useState(!media.spoiler);
   const [playRequested, setPlayRequested] = useState(isGif && !media.spoiler);
@@ -181,7 +186,10 @@ export function VideoCard({ media }: VideoCardProps) {
         <button
           type="button"
           className="video-poster-btn"
-          onClick={() => setPlayRequested(true)}
+          onClick={() => {
+            if (onOpen && !isGif) onOpen(posterUrl);
+            else setPlayRequested(true);
+          }}
           aria-label={`Play video ${media.name}`}
         >
           {posterUrl ? (
