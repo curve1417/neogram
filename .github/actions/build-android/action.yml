@@ -5,12 +5,11 @@ description: >-
   repository out first.
 
 inputs:
-  artifact_name:
-    description: Name of the uploaded artifact
-    required: true
   apk_name:
-    description: File name of the APK inside the artifact
-    default: app-debug.apk
+    description: >-
+      File name of the APK. It is uploaded as the bare file, not zipped, so this is also the
+      artifact's name and the name of the download.
+    required: true
 
 runs:
   using: composite
@@ -48,10 +47,14 @@ runs:
 
     - name: Name the APK
       shell: bash
-      run: cp android/app/build/outputs/apk/debug/app-debug.apk "android/app/build/outputs/apk/${{ inputs.apk_name }}"
+      env:
+        APK_NAME: ${{ inputs.apk_name }}
+      run: cp android/app/build/outputs/apk/debug/app-debug.apk "android/app/build/outputs/apk/$APK_NAME"
 
+    # Uploaded as the bare file, not zipped, so the download is the APK itself. Without the archive
+    # the artifact takes the file's name.
     - uses: actions/upload-artifact@v7
       with:
-        name: ${{ inputs.artifact_name }}
         path: android/app/build/outputs/apk/${{ inputs.apk_name }}
+        archive: false
         if-no-files-found: error
