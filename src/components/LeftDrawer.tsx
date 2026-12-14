@@ -12,7 +12,6 @@ import {
   HardDrive,
   Keyboard,
   Layers,
-  Lock,
   Palette,
   Pencil,
   Plus,
@@ -30,6 +29,7 @@ import {
   requestBrowserNotificationPermission,
 } from '../services/notifications';
 import { useChatStore } from '../store/useChatStore';
+import { useMediaQuery } from '../hooks/useMediaQuery';
 import type { ThemeMode } from '../types/matrix';
 import { Avatar } from './Avatar';
 
@@ -63,6 +63,7 @@ export function LeftDrawer() {
   const setLoginModalOpen = useChatStore((s) => s.setLoginModalOpen);
   const setSecurityModalOpen = useChatStore((s) => s.setSecurityModalOpen);
   const setShortcutsOpen = useChatStore((s) => s.setShortcutsOpen);
+  const hasFinePointer = useMediaQuery('(any-pointer: fine)');
   const openUserProfile = useChatStore((s) => s.openUserProfile);
   const setMyProfile = useChatStore((s) => s.setMyProfile);
   const notificationPrefs = useChatStore((s) => s.notificationPrefs);
@@ -350,17 +351,20 @@ export function LeftDrawer() {
             </button>
           )}
 
-          <button
-            type="button"
-            className="menu-item-btn"
-            onClick={() => {
-              setShortcutsOpen(true);
-              setOpen(false);
-            }}
-          >
-            <Keyboard size={18} color="var(--text-secondary)" />
-            Keyboard Shortcuts
-          </button>
+          {/* Shortcuts need a keyboard: shown where there is a mouse or trackpad, not on a phone */}
+          {hasFinePointer && (
+            <button
+              type="button"
+              className="menu-item-btn"
+              onClick={() => {
+                setShortcutsOpen(true);
+                setOpen(false);
+              }}
+            >
+              <Keyboard size={18} color="var(--text-secondary)" />
+              Keyboard Shortcuts
+            </button>
+          )}
 
           {!DEMO_ONLY && (
             <button
@@ -537,10 +541,7 @@ export function LeftDrawer() {
             justifyContent: 'space-between',
           }}
         >
-          <span>Neogram v0.1 UX</span>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-            <Lock size={12} /> Megolm-ready
-          </span>
+          <span>Neogram 0.1</span>
         </div>
       </div>
     </div>

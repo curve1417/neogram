@@ -20,7 +20,8 @@ always start at the sign-in form.
 - Stickers, custom emoji and GIFs, including an import for Telegram sticker packs
 - Spaces shown as chat folders, join requests, room upgrades
 - Search inside chats and in the Matrix directory
-- A phone layout: long press for menus, back gesture, safe areas around the notch
+- A phone layout: long press for menus, swipe actions on chats (read, pin, archive, mute), back gesture,
+  safe areas around the notch
 - In the Android app: share photos, videos, files and links from other apps into a chat
 
 ## Getting started

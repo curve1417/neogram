@@ -1,5 +1,16 @@
 import type { MouseEvent } from 'react';
-import { Cable, Lock, Pin, VolumeX } from 'lucide-react';
+import {
+  Archive,
+  ArchiveRestore,
+  Cable,
+  Lock,
+  Mail,
+  MailOpen,
+  Pin,
+  PinOff,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { useChatStore } from '../store/useChatStore';
 import { useLongPress } from '../hooks/useLongPress';
 import type { MatrixRoom, MatrixTimelineEvent } from '../types/matrix';
@@ -7,11 +18,14 @@ import { findDmPeerId } from '../utils/bridgedAccounts';
 import { formatChatListTime, getLastEventPreview } from '../utils/format';
 import { Avatar, DeliveryTicks } from './Avatar';
 import { ErrorBoundary } from './ErrorBoundary';
+import { SwipeableRow, type SwipeAction } from './SwipeableRow';
 
 interface ChatListItemProps {
   room: MatrixRoom;
   lastEvent?: MatrixTimelineEvent;
   active: boolean;
+  /** Swiping the row reveals its actions (touch screens) */
+  swipeable?: boolean;
 }
 
 /**
@@ -19,13 +33,61 @@ interface ChatListItemProps {
  * must not take the rest of the list with it.
  */
 export function ChatListItem(props: ChatListItemProps) {
+  const { room } = props;
+  const markRoomReadUnread = useChatStore((s) => s.markRoomReadUnread);
+  const togglePinRoom = useChatStore((s) => s.togglePinRoom);
+  const toggleArchiveRoom = useChatStore((s) => s.toggleArchiveRoom);
+  const toggleMuteRoom = useChatStore((s) => s.toggleMuteRoom);
+
+  // As in Telegram: swiping right reads (or marks unread) and pins, swiping left archives and mutes
+  const isUnread = room.unreadCount > 0 || Boolean(room.markedUnread);
+  const pinned = room.pinnedOrder !== null;
+  const leading: SwipeAction[] = [
+    {
+      key: 'read',
+      label: isUnread ? 'Read' : 'Unread',
+      icon: isUnread ? <MailOpen size={20} /> : <Mail size={20} />,
+      color: 'var(--accent)',
+      run: () => void markRoomReadUnread(room.roomId, isUnread),
+    },
+    {
+      key: 'pin',
+      label: pinned ? 'Unpin' : 'Pin',
+      icon: pinned ? <PinOff size={20} /> : <Pin size={20} />,
+      color: '#34a853',
+      run: () => void togglePinRoom(room.roomId),
+    },
+  ];
+  // Saved Messages is one's own notes: nothing to archive or mute
+  const trailing: SwipeAction[] =
+    room.roomKind === 'saved'
+      ? []
+      : [
+          {
+            key: 'archive',
+            label: room.archived ? 'Unarchive' : 'Archive',
+            icon: room.archived ? <ArchiveRestore size={20} /> : <Archive size={20} />,
+            color: '#8a8f98',
+            run: () => void toggleArchiveRoom(room.roomId),
+          },
+          {
+            key: 'mute',
+            label: room.muted ? 'Unmute' : 'Mute',
+            icon: room.muted ? <Volume2 size={20} /> : <VolumeX size={20} />,
+            color: '#f29b1d',
+            run: () => void toggleMuteRoom(room.roomId),
+          },
+        ];
+
   return (
-    <ErrorBoundary
-      fallback={<ChatRowError room={props.room} active={props.active} />}
-      resetKeys={[props.room, props.lastEvent]}
-    >
-      <ChatRow {...props} />
-    </ErrorBoundary>
+    <SwipeableRow leading={leading} trailing={trailing} enabled={Boolean(props.swipeable)}>
+      <ErrorBoundary
+        fallback={<ChatRowError room={props.room} active={props.active} />}
+        resetKeys={[props.room, props.lastEvent]}
+      >
+        <ChatRow {...props} />
+      </ErrorBoundary>
+    </SwipeableRow>
   );
 }
 
