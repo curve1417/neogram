@@ -15,6 +15,7 @@ import type {
   MatrixTimelineEvent,
   MediaSourceDescriptor,
   MessageLinkPreview,
+  RecoveryKeySetupOptions,
   RecoveryKeySetupResult,
   RoomId,
   RoomVersionInfo,
@@ -27,6 +28,7 @@ import type {
   StartLiveLocationInput,
   UserId,
 } from '../types/matrix';
+import { AccountPasswordRequiredError } from './accountAuth';
 import type { AdapterListener, MatrixClientAdapter, MatrixSnapshot } from './matrixAdapter';
 import { createInitialSnapshot, ROOM_IDS, SEED_SPACE_ROOMS } from './seedData';
 import { LOCAL_PACK_ROOM_ID, loadLocalSavedPacks, saveLocalPack } from './localPackStorage';
@@ -1034,6 +1036,7 @@ export class MockMatrixAdapter implements MatrixClientAdapter {
         ...this.snapshot.security,
         deviceVerified: true,
         crossSigningReady: true,
+        crossSigningKeysOnDevice: true,
         secretStorageReady: true,
         keyBackupEnabled: true,
         restoredKeyCount: restoredKeys,
@@ -1046,7 +1049,15 @@ export class MockMatrixAdapter implements MatrixClientAdapter {
     return { restoredKeys };
   }
 
-  async setupRecoveryKey(_passphrase?: string): Promise<RecoveryKeySetupResult> {
+  async setupRecoveryKey(options: RecoveryKeySetupOptions = {}): Promise<RecoveryKeySetupResult> {
+    // The demo behaves like a homeserver that asks for the account password before a reset
+    if (options.resetIdentity) {
+      if (!options.accountPassword) throw new AccountPasswordRequiredError();
+    } else if (!this.snapshot.security.crossSigningKeysOnDevice) {
+      throw new Error(
+        'This device does not hold your encryption identity. Unlock it with your recovery key or verify it with another device first.'
+      );
+    }
     const encodedRecoveryKey = generateMockRecoveryKey();
     this.snapshot = {
       ...this.snapshot,
@@ -1054,6 +1065,7 @@ export class MockMatrixAdapter implements MatrixClientAdapter {
         ...this.snapshot.security,
         deviceVerified: true,
         crossSigningReady: true,
+        crossSigningKeysOnDevice: true,
         secretStorageReady: true,
         keyBackupEnabled: true,
         keyBackupVersion: String(Number(this.snapshot.security.keyBackupVersion ?? '3') + 1),

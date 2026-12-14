@@ -21,6 +21,7 @@ import type {
   MatrixUser,
   MediaSourceDescriptor,
   MessageLinkPreview,
+  RecoveryKeySetupOptions,
   RecoveryKeySetupResult,
   RoomId,
   RoomVersionInfo,
@@ -622,7 +623,7 @@ interface ChatState {
   // E2EE Cross-Signing, 4S Recovery Key & SAS Verification
   refreshSecurityStatus: () => Promise<void>;
   unlockWithRecoveryKey: (keyOrPassphrase: string) => Promise<{ restoredKeys: number }>;
-  setupRecoveryKey: (passphrase?: string) => Promise<RecoveryKeySetupResult>;
+  setupRecoveryKey: (options?: RecoveryKeySetupOptions) => Promise<RecoveryKeySetupResult>;
   startSelfVerification: () => Promise<void>;
   startUserVerification: (userId: UserId, roomId: RoomId) => Promise<void>;
   acceptVerification: () => Promise<void>;
@@ -644,6 +645,7 @@ const EMPTY_SECURITY: SecurityStatus = {
   deviceId: initialSession?.deviceId ?? '',
   deviceVerified: false,
   crossSigningReady: false,
+  crossSigningKeysOnDevice: false,
   secretStorageReady: false,
   keyBackupEnabled: false,
   devices: [],
@@ -2396,8 +2398,8 @@ export const useChatStore = create<ChatState>((set, get) => {
       );
       return res;
     },
-    setupRecoveryKey: async (passphrase) => {
-      const res = await activeAdapter.setupRecoveryKey(passphrase);
+    setupRecoveryKey: async (options) => {
+      const res = await activeAdapter.setupRecoveryKey(options);
       get().showToast('New 4S Recovery Key generated — save it safely');
       return res;
     },
