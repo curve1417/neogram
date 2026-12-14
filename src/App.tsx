@@ -31,6 +31,9 @@ const DocumentPreviewModal = lazy(() =>
 );
 const NewChatModal = lazy(() => import('./components/NewChatModal').then((m) => ({ default: m.NewChatModal })));
 const AppearanceModal = lazy(() => import('./components/AppearanceModal').then((m) => ({ default: m.AppearanceModal })));
+const SettingsModal = lazy(() =>
+  import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal })),
+);
 const StorageUsageModal = lazy(() =>
   import('./components/StorageUsageModal').then((m) => ({ default: m.StorageUsageModal })),
 );
@@ -140,6 +143,7 @@ export function App() {
   const newChatOpen = useChatStore((s) => s.newChatOpen);
   const appearanceOpen = useChatStore((s) => s.appearanceOpen);
   const storageUsageOpen = useChatStore((s) => s.storageUsageOpen);
+  const settingsOpen = useChatStore((s) => s.settingsOpen);
   const loginModalOpen = useChatStore((s) => s.loginModalOpen);
   const securityModalOpen = useChatStore((s) => s.securityModalOpen);
   const pendingAttachmentsCount = useChatStore((s) => s.pendingAttachments.length);
@@ -490,6 +494,12 @@ export function App() {
         {newChatOpen && (
           <DialogGuard>
             <NewChatModal />
+          </DialogGuard>
+        )}
+        {/* Before the dialogs it opens, so they show on top of it */}
+        {settingsOpen && (
+          <DialogGuard>
+            <SettingsModal />
           </DialogGuard>
         )}
         {appearanceOpen && (
