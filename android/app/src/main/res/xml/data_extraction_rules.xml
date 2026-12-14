@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Neogram keeps nothing in backups or device-to-device transfers. Its data is the Matrix sync cache,
+  which the server sends again, and the encryption keys of this device, which must not turn up on a
+  second phone: that one would pose as the same Matrix device. The session (with its access token) is
+  encrypted with a Keystore key that never leaves this phone, so a copy could not be read anyway.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" />
+        <exclude domain="file" />
+        <exclude domain="database" />
+        <exclude domain="sharedpref" />
+        <exclude domain="external" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="root" />
+        <exclude domain="file" />
+        <exclude domain="database" />
+        <exclude domain="sharedpref" />
+        <exclude domain="external" />
+    </device-transfer>
+</data-extraction-rules>
