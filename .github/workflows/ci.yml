@@ -56,11 +56,14 @@ jobs:
           artifact_name: neogram-android-debug
 
   # Only for a push to main, and only once the checks above have passed, so what goes live is a
-  # commit that linted, passed its tests and built.
+  # commit that linted, passed its tests and built. Forks usually have no GitHub Pages, so only
+  # getwisp/neogram publishes.
   deploy:
     name: Publish the demo to GitHub Pages
     needs: ci
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: >-
+      github.repository == 'getwisp/neogram' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
