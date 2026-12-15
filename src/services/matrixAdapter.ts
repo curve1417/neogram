@@ -16,6 +16,7 @@ import type {
   MatrixUser,
   MediaSourceDescriptor,
   MessageLinkPreview,
+  RecoveryKeySetupOptions,
   RecoveryKeySetupResult,
   RoomId,
   RoomVersionInfo,
@@ -172,7 +173,7 @@ export interface MatrixClientAdapter {
   // E2EE Cross-Signing, 4S Recovery Key & Interactive SAS Verification
   refreshSecurityStatus(): Promise<void>;
   unlockWithRecoveryKey(recoveryKeyOrPassphrase: string): Promise<{ restoredKeys: number }>;
-  setupRecoveryKey(passphrase?: string): Promise<RecoveryKeySetupResult>;
+  setupRecoveryKey(options?: RecoveryKeySetupOptions): Promise<RecoveryKeySetupResult>;
   startSelfVerification(): Promise<void>;
   startUserVerification(userId: UserId, roomId: RoomId): Promise<void>;
   acceptVerification(): Promise<void>;

@@ -4,6 +4,7 @@ import { triggerBlobDownload, useMatrixMedia } from '../hooks/useMatrixMedia';
 import type { MessageMedia } from '../types/matrix';
 import { blurHashToDataUrl } from '../utils/blurhash';
 import { formatBytes, formatDuration } from '../utils/format';
+import { videoAspectRatio } from '../utils/mediaBox';
 
 interface VideoCardProps {
   media: MessageMedia;
@@ -65,10 +66,7 @@ export function VideoCard({ media, onOpen }: VideoCardProps) {
 
   const { url: videoUrl, loading: loadingVideo, error: videoError } = useMatrixMedia(videoSource);
 
-  const aspectRatio =
-    media.width && media.height
-      ? Math.max(0.65, Math.min(2.1, media.width / media.height))
-      : 16 / 9;
+  const aspectRatio = videoAspectRatio(media.width, media.height);
 
   const badgeParts = [
     media.durationSec ? formatDuration(media.durationSec) : null,

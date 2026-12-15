@@ -15,5 +15,10 @@ class NeogramViewController: CAPBridgeViewController {
         // Safari. On a phone an open chat has its own history entry (src/App.tsx), so the swipe
         // returns to the chat list
         webView?.allowsBackForwardNavigationGestures = true
+        // The page itself never scrolls (the chat list and the chat scroll inside it), so dragging
+        // the header or the composer must not pull the whole app around like a web page. The lists
+        // keep their own bounce
+        webView?.scrollView.bounces = false
+        webView?.scrollView.alwaysBounceVertical = false
     }
 }
