@@ -111,6 +111,12 @@ function ConversationError({ error, retry }: { error: Error; retry: () => void }
   );
 }
 
+/** iOS and iPadOS, whose web view has a back swipe of its own (iPadOS reports itself as a Mac) */
+function isAppleTouchDevice(): boolean {
+  const ua = navigator.userAgent;
+  return /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+}
+
 export function App() {
   const rooms = useChatStore((s) => s.rooms);
   const timelines = useChatStore((s) => s.timelines);
@@ -120,6 +126,7 @@ export function App() {
   const activeTopicByRoom = useChatStore((s) => s.activeTopicByRoom);
   const activeSavedTag = useChatStore((s) => s.activeSavedTag);
   const mobileView = useChatStore((s) => s.mobileView);
+  const mobileNav = useChatStore((s) => s.mobileNav);
   // On a phone the chat list takes the whole screen. The chat behind it is unmounted rather than
   // hidden, so a voice message, audio file or video playing in it stops when the user goes back
   const onPhone = useMediaQuery(PHONE_LAYOUT_QUERY);
@@ -263,7 +270,8 @@ export function App() {
   useEffect(() => {
     if (mobileView !== 'chat' || !window.matchMedia(PHONE_LAYOUT_QUERY).matches) return;
     window.history.pushState({ neogramChat: true }, '');
-    const onPopState = () => setMobileView('list');
+    // On an iPhone or iPad the back swipe slides the chat away by itself; the list must not slide again
+    const onPopState = () => setMobileView('list', isAppleTouchDevice() ? 'none' : 'pop');
     window.addEventListener('popstate', onPopState);
     return () => {
       window.removeEventListener('popstate', onPopState);
@@ -370,7 +378,7 @@ export function App() {
   };
 
   return (
-    <div className={`app-shell mobile-${mobileView}`}>
+    <div className={`app-shell mobile-${mobileView} nav-${mobileNav}`}>
       <FolderRail />
       <ChatList />
 

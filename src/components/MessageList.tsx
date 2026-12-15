@@ -16,6 +16,11 @@ import type { MatrixRoom, MatrixTimelineEvent } from '../types/matrix';
 import { formatDateDivider } from '../utils/format';
 import { buildGroupedTimeline, type TimelineRenderItem } from '../utils/grouping';
 import { parseSearchQuery, searchRoomTimeline } from '../utils/searchEngine';
+import {
+  DEFAULT_TIMELINE_LAYOUT,
+  estimateTimelineItemSize,
+  type TimelineLayout,
+} from '../utils/timelineItemSize';
 import { setTimelineRevealer } from '../utils/timelineNavigator';
 import { ErrorBoundary } from './ErrorBoundary';
 import { MediaAlbumBubble } from './MediaAlbumBubble';
@@ -41,14 +46,11 @@ const AT_BOTTOM_PX = 120;
 /** Messages drawn beyond each edge of the screen */
 const OVERSCAN = 8;
 
-/** A first guess at an item's height, until it has been drawn and measured */
-function estimateItemSize(item: TimelineRenderItem | undefined): number {
-  if (!item) return 64;
-  if (item.kind === 'date') return 46;
-  if (item.kind === 'album') return 320;
-  const gap = item.position === 'single' || item.position === 'first' ? 8 : 2;
-  if (item.event.isSystemNotice) return 40;
-  return (item.event.content.media ? 260 : 56) + gap;
+/** The list's width and the window's, which the drawn size of photos and videos depends on */
+function readTimelineLayout(el: HTMLElement): TimelineLayout {
+  const style = getComputedStyle(el);
+  const sidePadding = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+  return { contentWidth: el.clientWidth - sidePadding, viewportWidth: window.innerWidth };
 }
 
 /** Stands in for a message whose rendering threw, so one bad event cannot blank the conversation */
@@ -198,10 +200,26 @@ export function MessageList({ room, events, allRoomEvents }: MessageListProps) {
     return [...indexes].sort((a, b) => a - b);
   };
 
+  // Read once per width rather than for every item, since a guess is asked for every message
+  const layoutCacheRef = useRef<{ clientWidth: number; viewportWidth: number; layout: TimelineLayout } | null>(
+    null
+  );
+  const timelineLayout = (): TimelineLayout => {
+    const el = scrollRef.current;
+    if (!el || el.clientWidth === 0) return DEFAULT_TIMELINE_LAYOUT;
+    const cached = layoutCacheRef.current;
+    if (cached && cached.clientWidth === el.clientWidth && cached.viewportWidth === window.innerWidth) {
+      return cached.layout;
+    }
+    const layout = readTimelineLayout(el);
+    layoutCacheRef.current = { clientWidth: el.clientWidth, viewportWidth: window.innerWidth, layout };
+    return layout;
+  };
+
   const virtualizer = useVirtualizer({
     count: grouped.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: (index) => estimateItemSize(grouped[index]),
+    estimateSize: (index) => estimateTimelineItemSize(grouped[index], timelineLayout()),
     getItemKey: (index) => grouped[index]?.key ?? index,
     overscan: OVERSCAN,
     paddingStart: LIST_PADDING_TOP + (showsHistoryControls ? HISTORY_SLOT_HEIGHT : 0),
@@ -401,6 +419,25 @@ export function MessageList({ room, events, allRoomEvents }: MessageListProps) {
       }
     }
   }, [viewKey, lastEventId, lastEvent?.senderId, currentUserId, virtualizer]);
+
+  // When the list gets shorter or taller (the on-screen keyboard opening or closing, a phone turned)
+  // its bottom edge stays where it was in the conversation, so the newest messages move up with the
+  // composer instead of disappearing behind the keyboard
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    let lastHeight = el.clientHeight;
+    const observer = new ResizeObserver(() => {
+      const height = el.clientHeight;
+      const change = lastHeight - height;
+      lastHeight = height;
+      if (change === 0 || height === 0) return;
+      if (isAtBottomRef.current) virtualizer.scrollToEnd();
+      else el.scrollTop += change;
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [virtualizer]);
 
   const handleScroll = () => {
     const el = scrollRef.current;

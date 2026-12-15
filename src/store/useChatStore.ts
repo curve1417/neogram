@@ -356,6 +356,11 @@ interface ChatState {
   activeSavedTag: string | null;
   showArchived: boolean;
   mobileView: 'list' | 'chat';
+  /**
+   * How the phone layout got to mobileView, for its slide: a chat pushed in from the right, the list
+   * coming back, or none (the iOS swipe-back gesture animates by itself, and the first screen does not)
+   */
+  mobileNav: 'push' | 'pop' | 'none';
 
   // Drawers & overlays
   leftDrawerOpen: boolean;
@@ -486,7 +491,8 @@ interface ChatState {
   setActiveTopic: (roomId: RoomId, topicId: string) => void;
   setActiveSavedTag: (tag: string | null) => void;
   setShowArchived: (show: boolean) => void;
-  setMobileView: (view: 'list' | 'chat') => void;
+  /** Without nav, a chat slides in and the list slides back */
+  setMobileView: (view: 'list' | 'chat', nav?: 'push' | 'pop' | 'none') => void;
 
   setLeftDrawerOpen: (open: boolean) => void;
   setInfoDrawerOpen: (open: boolean) => void;
@@ -898,6 +904,7 @@ export const useChatStore = create<ChatState>((set, get) => {
     // Phones and narrow windows open on the chat list, as Telegram does; wider layouts resume in a chat.
     // 780px is the breakpoint where the stylesheet switches to the single-pane layout.
     mobileView: window.matchMedia(PHONE_LAYOUT_QUERY).matches ? 'list' : 'chat',
+    mobileNav: 'none',
 
     leftDrawerOpen: false,
     infoDrawerOpen: false,
@@ -1176,6 +1183,7 @@ export const useChatStore = create<ChatState>((set, get) => {
         activeTopicByRoom: nextTopics,
         activeSavedTag: null,
         mobileView: 'chat',
+        mobileNav: 'push',
         replyToEventId: null,
         replyQuoteText: null,
         editingEventId: null,
@@ -1213,7 +1221,8 @@ export const useChatStore = create<ChatState>((set, get) => {
 
     setActiveSavedTag: (activeSavedTag) => set({ activeSavedTag }),
     setShowArchived: (showArchived) => set({ showArchived }),
-    setMobileView: (mobileView) => set({ mobileView }),
+    setMobileView: (mobileView, nav) =>
+      set({ mobileView, mobileNav: nav ?? (mobileView === 'chat' ? 'push' : 'pop') }),
 
     setLeftDrawerOpen: (leftDrawerOpen) => set({ leftDrawerOpen }),
     setInfoDrawerOpen: (infoDrawerOpen) => set({ infoDrawerOpen }),
@@ -1333,6 +1342,7 @@ export const useChatStore = create<ChatState>((set, get) => {
     focusGlobalSearch: () =>
       set((s) => ({
         mobileView: 'list',
+        mobileNav: s.mobileView === 'chat' ? 'pop' : s.mobileNav,
         showArchived: false,
         globalSearchFocusNonce: s.globalSearchFocusNonce + 1,
       })),

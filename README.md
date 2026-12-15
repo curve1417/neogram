@@ -20,7 +20,8 @@ always start at the sign-in form.
 - Stickers, custom emoji and GIFs, including an import for Telegram sticker packs
 - Spaces shown as chat folders, join requests, room upgrades
 - Search inside chats and in the Matrix directory
-- A phone layout: long press for menus, back gesture, safe areas around the notch
+- A phone layout: long press for menus, swipe actions on chats (read, pin, archive, mute), back gesture,
+  safe areas around the notch
 - In the Android app: share photos, videos, files and links from other apps into a chat
 
 ## Getting started
@@ -73,12 +74,21 @@ cd android
 The APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. Run `npm run android:sync`
 again after every change in `src/`, the APK only contains the app as it was when it was built.
 
+Every pull request and every push to `main` builds the same APK in CI, as
+`neogram-android-debug.apk` under the workflow run's **Artifacts**. There is also a nightly build from
+the latest `main`: its APK is on the runs of the **Nightly** workflow under **Actions**, named
+`neogram-nightly-<date>-<commit>.apk`. GitHub Releases is left for versioned releases. Both downloads
+are the APK itself, not a zip.
+
 ## iOS app
 
 The app in `ios/` is the same kind of Capacitor shell for iPhone and iPad, running the web app in
 WebKit. It needs iOS 16 or newer. Building it needs a Mac with Xcode, so GitHub does it instead: the
-**iOS app** workflow (`.github/workflows/ios.yml`) builds an unsigned `Neogram.ipa` on every push that
-changes the app, and keeps it for 14 days under the run's **Artifacts**.
+**iOS app** workflow (`.github/workflows/ios.yml`) builds an unsigned `Neogram.ipa` for every pull
+request into `main` and every push to `main` that changes the app, and keeps it for 14 days under the
+run's **Artifacts**. Any other branch can be built by hand with **Run workflow** on that workflow's page
+under **Actions**. The **Nightly** workflow builds one from the latest `main` as well, named
+`neogram-nightly-<date>-<commit>.ipa`. The download is the `.ipa` itself, not a zip.
 
 An unsigned app cannot be installed as it is. A sideloading tool such as
 [AltStore](https://altstore.io) (the classic version, with AltServer on a Mac or PC) signs it with your
@@ -91,10 +101,6 @@ On a Mac with Xcode you can also build it yourself:
 npm run ios:sync              # build the web app and copy it into ios/
 open ios/App/App.xcodeproj    # then pick a device and press Run
 ```
-Every pull request and every push to `main` builds the same APK in CI, as the artifact
-`neogram-android-debug` on the workflow run. There is also a nightly build from the latest `main`:
-its APK is on the runs of the **Nightly** workflow under **Actions**, named
-`neogram-nightly-<date>-<commit>`. GitHub Releases is left for versioned releases.
 
 ## Project structure
 

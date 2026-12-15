@@ -24,7 +24,8 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { useChatStore, type GlobalSearchTab } from '../store/useChatStore';
+import { PHONE_LAYOUT_QUERY, useChatStore, type GlobalSearchTab } from '../store/useChatStore';
+import { useMediaQuery } from '../hooks/useMediaQuery';
 import { spaceFolderId, spaceIdOfFolder } from '../types/matrix';
 import type {
   DirectoryUserResult,
@@ -118,6 +119,12 @@ export function ChatList() {
   const syncError = useChatStore((s) => s.syncError);
   const activeFolder = useChatStore((s) => s.activeFolder);
   const activeRoomId = useChatStore((s) => s.activeRoomId);
+  // On a phone the list and the open chat are never on screen together, so no row is marked as the
+  // open one: coming back from a chat, the list looks as it did before it was opened
+  const onPhone = useMediaQuery(PHONE_LAYOUT_QUERY);
+  const openRoomId = onPhone ? null : activeRoomId;
+  // On touch screens a chat row swipes sideways to reveal its actions
+  const touchScreen = useMediaQuery('(pointer: coarse)');
   const showArchived = useChatStore((s) => s.showArchived);
   const globalSearchQuery = useChatStore((s) => s.globalSearchQuery);
   const globalSearchTab = useChatStore((s) => s.globalSearchTab);
@@ -764,7 +771,8 @@ export function ChatList() {
                             <ChatListItem
                               room={room}
                               lastEvent={getLastEvent(room.roomId)}
-                              active={room.roomId === activeRoomId}
+                              active={room.roomId === openRoomId}
+                              swipeable={touchScreen}
                             />
                           </div>
                         );
@@ -1455,7 +1463,8 @@ export function ChatList() {
                   key={room.roomId}
                   room={room}
                   lastEvent={getLastEvent(room.roomId)}
-                  active={room.roomId === activeRoomId}
+                  active={room.roomId === openRoomId}
+                  swipeable={touchScreen}
                 />
               ))
             )}
