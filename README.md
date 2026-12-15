@@ -145,7 +145,9 @@ live mode are two implementations of it.
   supported yet; reset the identity in another client such as Element there.
 - Videos play inside the message with the browser's default controls, and the whole file is downloaded
   (and decrypted) before playback starts. There is no full-screen video viewer yet.
-- The access token is kept in the browser's `localStorage`.
+- In a browser the access token is kept in `localStorage`, which any script on the page could read. The
+  Android and iOS apps keep it in the Keychain (iOS) or encrypted with a Keystore key (Android), on that
+  device only and outside backups.
 - On touch screens text in messages cannot be selected; use **Copy Text** in the long-press menu.
 - Fonts are loaded from Google Fonts.
 
