@@ -236,7 +236,7 @@ export function NewChatModal() {
                   id="new-room-name"
                   className="modal-input"
                   placeholder={
-                    mode === 'dm' ? 'e.g. Alex Rivera' : mode === 'space' ? 'e.g. Design Guild' : 'e.g. Matrix Rust Hackers'
+                    mode === 'dm' ? 'e.g. Tom Keen' : mode === 'space' ? 'e.g. Design Guild' : 'e.g. Matrix Rust Hackers'
                   }
                   value={name}
                   onChange={(e) => setName(e.target.value)}
@@ -257,7 +257,7 @@ export function NewChatModal() {
                   className="modal-input"
                   placeholder={
                     mode === 'dm'
-                      ? '@alex:matrix.org'
+                      ? '@tom:matrix.org'
                       : mode === 'space'
                       ? 'What is this space about?'
                       : '#rust-hackers:matrix.org'

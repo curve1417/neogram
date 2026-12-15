@@ -118,7 +118,7 @@ export function AppearanceModal() {
               <div className="bubble-wrap" style={{ maxWidth: '78%' }}>
                 <div className="bubble">
                   <div className="bubble-sender" style={{ color: 'var(--accent)' }}>
-                    Elena Vance
+                    Raymond Reddington
                   </div>
                   <div className="bubble-body">
                     How does <strong>{activeMeta.name}</strong> feel with this font?
@@ -133,7 +133,7 @@ export function AppearanceModal() {
               <div className="bubble-wrap" style={{ maxWidth: '82%' }}>
                 <div className="bubble">
                   <div className="bubble-reply" style={{ pointerEvents: 'none' }}>
-                    <span className="bubble-reply-author">Elena Vance</span>
+                    <span className="bubble-reply-author">Raymond Reddington</span>
                     <span className="bubble-reply-text">
                       How does {activeMeta.name} feel with this font?
                     </span>
