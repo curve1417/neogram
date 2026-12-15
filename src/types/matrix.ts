@@ -173,7 +173,7 @@ export interface MessageMedia {
   isGif?: boolean;
   /** True for Telegram-style circular Video Notes (`fi.mau.telegram.video_note` / `org.neogram.video_note`) */
   isVideoNote?: boolean;
-  /** True for Telegram-style blurred spoiler images/videos (`fi.mau.spoiler` / `org.neogram.spoiler`) */
+  /** True for blurred spoiler images/videos (MSC4193, `fi.mau.spoiler`, `org.neogram.spoiler`; see services/mediaSpoiler.ts) */
   spoiler?: boolean;
   /** Optional track artist / performer metadata for music files */
   artist?: string;

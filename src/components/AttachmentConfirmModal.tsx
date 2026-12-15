@@ -4,6 +4,7 @@ import {
   EyeOff,
   FileText,
   Film,
+  Info,
   Loader2,
   Lock,
   Music,
@@ -319,6 +320,17 @@ export function AttachmentConfirmModal() {
                 </>
               )}
             </div>
+          )}
+
+          {/* Spoilers on media are not in the Matrix spec yet (see services/mediaSpoiler.ts) */}
+          {hasSpoilerable && asSpoiler && (
+            <p className="attach-option-note" role="note">
+              <Info size={14} aria-hidden="true" />
+              <span>
+                Not every Matrix app supports spoilers yet. In some, the people in this chat see the
+                photo or video right away.
+              </span>
+            </p>
           )}
 
           {!(isSingleVideo && videoMode === 'video_note') && (
