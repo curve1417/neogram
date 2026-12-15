@@ -59,6 +59,7 @@ import {
   uploadMatrixMedia,
 } from './matrixMedia';
 import { clearMediaCacheStorage, pruneMediaCache } from './mediaCache';
+import { classifyRoomKind } from './roomKind';
 import { isMediaSpoiler, spoilerContentKeys } from './mediaSpoiler';
 import { parseGeoUri } from '../utils/location';
 import { compileTelegramMarkdownToMatrixHtml } from '../utils/markdownToMatrixHtml';
@@ -1575,19 +1576,26 @@ export class MatrixJsSdkAdapter implements MatrixClientAdapter {
       }
 
       const isSelfOnly = memberIds.length === 1 && memberIds[0] === myUserId;
+      const canSend = room.maySendMessage();
       // Exclude bridge bot when counting DM participants so 3-member mautrix DM portals [you, puppet, bot] classify as DM
       const humanMemberIds = roomBridgeInfo?.bridgeBot
         ? memberIds.filter((id) => id !== roomBridgeInfo?.bridgeBot)
         : memberIds;
-      const isDm = !isSelfOnly && (directIds.has(roomId) || humanMemberIds.length === 2);
-      const canSend = room.maySendMessage();
-      const roomKind: RoomKind = isSelfOnly
-        ? 'saved'
-        : isDm
-        ? 'dm'
-        : !canSend
-        ? 'channel'
-        : 'group';
+      const myMemberEvent = room.currentState.getMember(myUserId)?.events?.member;
+      const ownRoomName = room.currentState.getStateEvents('m.room.name', '')?.getContent()?.name;
+      const roomKind: RoomKind = classifyRoomKind({
+        myUserId,
+        memberIds,
+        humanMemberIds,
+        inDirectList: directIds.has(roomId),
+        // Joining replaces the invite's content, so `is_direct` is often only left in the previous one
+        invitedAsDirect: Boolean(
+          myMemberEvent?.getContent()?.is_direct || myMemberEvent?.getPrevContent()?.is_direct
+        ),
+        hasOwnName: typeof ownRoomName === 'string' && ownRoomName.trim() !== '',
+        bridged: Boolean(roomBridgeInfo),
+        canSend,
+      });
 
       const roomAvatarEv = room.currentState.getStateEvents('m.room.avatar', '');
       const rawRoomAvatar = roomAvatarEv?.getContent()?.url as string | undefined;
