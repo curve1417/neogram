@@ -1151,6 +1151,7 @@ export function createInitialSnapshot(): MatrixSnapshot {
       deviceId: 'NEOGRAM_DEMO',
       deviceVerified: false,
       crossSigningReady: true,
+      crossSigningKeysOnDevice: false,
       secretStorageReady: true,
       keyBackupEnabled: true,
       keyBackupVersion: '3',

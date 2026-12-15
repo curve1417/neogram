@@ -659,6 +659,11 @@ export interface SecurityStatus {
   deviceId: string;
   deviceVerified: boolean;
   crossSigningReady: boolean;
+  /**
+   * This device holds the private keys of the account's encryption identity, so it can make a new
+   * recovery key without replacing the identity
+   */
+  crossSigningKeysOnDevice: boolean;
   secretStorageReady: boolean;
   keyBackupEnabled: boolean;
   keyBackupVersion?: string;
@@ -695,6 +700,17 @@ export interface ActiveVerificationState {
 
 export interface RecoveryKeySetupResult {
   encodedRecoveryKey: string;
+}
+
+export interface RecoveryKeySetupOptions {
+  passphrase?: string;
+  /**
+   * Replace the account's encryption identity first, for when no device has its keys any more and the
+   * old recovery key is lost. The server asks for the account password, or for approval on its account
+   * page (see src/services/accountAuth.ts)
+   */
+  resetIdentity?: boolean;
+  accountPassword?: string;
 }
 
 export interface CreateRoomInput {

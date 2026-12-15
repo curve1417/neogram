@@ -30,6 +30,7 @@ import type {
   MessagePoll,
   PollAnswerOption,
   ReactionGroup,
+  RecoveryKeySetupOptions,
   RecoveryKeySetupResult,
   RoomId,
   RoomKind,
@@ -59,6 +60,12 @@ import {
   uploadMatrixMedia,
 } from './matrixMedia';
 import { clearMediaCacheStorage, pruneMediaCache } from './mediaCache';
+import {
+  AccountApprovalRequiredError,
+  AccountPasswordRequiredError,
+  approvalUrlOf,
+  readUiaChallenge,
+} from './accountAuth';
 import { classifyRoomKind } from './roomKind';
 import { isMediaSpoiler, spoilerContentKeys } from './mediaSpoiler';
 import { parseGeoUri } from '../utils/location';
@@ -497,6 +504,7 @@ export class MatrixJsSdkAdapter implements MatrixClientAdapter {
       deviceId: session.deviceId,
       deviceVerified: false,
       crossSigningReady: false,
+      crossSigningKeysOnDevice: false,
       secretStorageReady: false,
       keyBackupEnabled: false,
       devices: [
@@ -4993,14 +5001,22 @@ export class MatrixJsSdkAdapter implements MatrixClientAdapter {
     const crypto = this.client?.getCrypto();
     if (!crypto) return;
     try {
-      const [crossSigningReady, secretStorageReady, backupCheck, myDeviceStatus, deviceMap] =
-        await Promise.all([
-          crypto.isCrossSigningReady().catch(() => false),
-          crypto.isSecretStorageReady().catch(() => false),
-          crypto.checkKeyBackupAndEnable().catch(() => null),
-          crypto.getDeviceVerificationStatus(this.session.userId, this.session.deviceId).catch(() => null),
-          crypto.getUserDeviceInfo([this.session.userId], true).catch(() => null),
-        ]);
+      const [
+        crossSigningReady,
+        crossSigningStatus,
+        secretStorageReady,
+        backupCheck,
+        myDeviceStatus,
+        deviceMap,
+      ] = await Promise.all([
+        crypto.isCrossSigningReady().catch(() => false),
+        crypto.getCrossSigningStatus().catch(() => null),
+        crypto.isSecretStorageReady().catch(() => false),
+        crypto.checkKeyBackupAndEnable().catch(() => null),
+        crypto.getDeviceVerificationStatus(this.session.userId, this.session.deviceId).catch(() => null),
+        crypto.getUserDeviceInfo([this.session.userId], true).catch(() => null),
+      ]);
+      const keysOnDevice = crossSigningStatus?.privateKeysCachedLocally;
 
       const devices: MatrixDeviceInfo[] = [];
       const userDevices = deviceMap?.get(this.session.userId);
@@ -5035,6 +5051,9 @@ export class MatrixJsSdkAdapter implements MatrixClientAdapter {
         deviceId: this.session.deviceId,
         deviceVerified: Boolean(myDeviceStatus?.isVerified()),
         crossSigningReady,
+        crossSigningKeysOnDevice: Boolean(
+          keysOnDevice?.masterKey && keysOnDevice.selfSigningKey && keysOnDevice.userSigningKey
+        ),
         secretStorageReady,
         keyBackupEnabled: Boolean(backupCheck?.backupInfo),
         keyBackupVersion: backupCheck?.backupInfo?.version,
@@ -5097,27 +5116,112 @@ export class MatrixJsSdkAdapter implements MatrixClientAdapter {
     }
   }
 
-  async setupRecoveryKey(passphrase?: string): Promise<RecoveryKeySetupResult> {
+  /**
+   * A new recovery key. Normally the account keeps its encryption identity: this device holds the
+   * identity's keys and stores them, with the key backup's key, under the new recovery key. With
+   * `resetIdentity` the identity and the key backup are replaced first, which the server must allow
+   * (see `checkIdentityResetAllowed`).
+   */
+  async setupRecoveryKey(options: RecoveryKeySetupOptions = {}): Promise<RecoveryKeySetupResult> {
     const crypto = this.client?.getCrypto();
     if (!crypto) {
       throw new Error('Rust crypto engine is not initialized yet.');
     }
 
-    const generated = await crypto.createRecoveryKeyFromPassphrase(passphrase?.trim() || undefined);
+    if (options.resetIdentity) {
+      // Asked before anything is deleted, so a missing password or approval leaves the account as it was
+      await this.checkIdentityResetAllowed(options.accountPassword);
+      await crypto.resetEncryption((makeRequest) =>
+        this.authorizeSigningKeyUpload(makeRequest, options.accountPassword)
+      );
+    } else {
+      const status = await crypto.getCrossSigningStatus();
+      const keys = status.privateKeysCachedLocally;
+      if (!keys.masterKey || !keys.selfSigningKey || !keys.userSigningKey) {
+        throw new Error(
+          'This device does not hold your encryption identity. Unlock it with your recovery key or verify it with another device first.'
+        );
+      }
+    }
+
+    const generated = await crypto.createRecoveryKeyFromPassphrase(options.passphrase?.trim() || undefined);
     this.pendingSecretStorageKey = generated.privateKey;
     try {
+      // Keep the key backup when this device has its key, so the new recovery key opens it too
+      const backup = await crypto.checkKeyBackupAndEnable().catch(() => null);
+      const backupKey = await crypto.getSessionBackupPrivateKey().catch(() => null);
       await crypto.bootstrapSecretStorage({
         createSecretStorageKey: async () => generated,
         setupNewSecretStorage: true,
-        setupNewKeyBackup: true,
+        setupNewKeyBackup: !backup?.backupInfo || !backupKey,
       });
-      await crypto.bootstrapCrossSigning({ setupNewCrossSigning: true }).catch(() => {});
       await this.refreshSecurityStatus();
       return {
         encodedRecoveryKey: generated.encodedPrivateKey ?? '',
       };
     } finally {
       this.pendingSecretStorageKey = null;
+    }
+  }
+
+  /**
+   * Asks the server, without changing anything, how it wants the upload of new identity keys
+   * confirmed: an upload with no keys in it gets the same challenge as a real one, and is a no-op
+   * where none is needed. Throws when the password or an approval is still missing.
+   */
+  private async checkIdentityResetAllowed(accountPassword?: string): Promise<void> {
+    const client = this.client;
+    const sdk = this.sdkModule;
+    if (!client || !sdk) throw new Error('Matrix client is not ready yet.');
+    const upload = (body: Record<string, unknown>) =>
+      client.http.authedRequest(sdk.Method.Post, '/keys/device_signing/upload', undefined, body);
+    try {
+      await upload({});
+    } catch (err) {
+      const challenge = readUiaChallenge(err);
+      if (!challenge) throw err;
+      if (challenge.stages.includes('m.login.password')) {
+        if (!accountPassword) throw new AccountPasswordRequiredError();
+        // Tried once here, with no keys, so a wrong password is caught before the reset deletes anything
+        try {
+          await upload({
+            auth: {
+              type: 'm.login.password',
+              identifier: { type: 'm.id.user', user: this.session.userId },
+              password: accountPassword,
+              session: challenge.session,
+            },
+          });
+        } catch (passwordErr) {
+          if (readUiaChallenge(passwordErr)) throw new Error('That password is not right. Try again.');
+          throw passwordErr;
+        }
+        return;
+      }
+      const approvalUrl = approvalUrlOf(challenge);
+      if (approvalUrl) throw new AccountApprovalRequiredError(approvalUrl);
+      throw new Error(
+        'Your homeserver wants a kind of confirmation Neogram does not support yet. Reset your identity in another client such as Element.'
+      );
+    }
+  }
+
+  private async authorizeSigningKeyUpload(
+    makeRequest: (auth: MatrixSdk.AuthDict | null) => Promise<void>,
+    accountPassword?: string
+  ): Promise<void> {
+    try {
+      await makeRequest(null);
+    } catch (err) {
+      const challenge = readUiaChallenge(err);
+      if (!challenge || !challenge.stages.includes('m.login.password')) throw err;
+      if (!accountPassword) throw new AccountPasswordRequiredError();
+      await makeRequest({
+        type: 'm.login.password',
+        identifier: { type: 'm.id.user', user: this.session.userId },
+        password: accountPassword,
+        session: challenge.session ?? '',
+      } as MatrixSdk.AuthDict);
     }
   }
 

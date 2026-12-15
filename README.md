@@ -140,9 +140,9 @@ live mode are two implementations of it.
 
 - Importing a Telegram sticker pack by link needs the proxy that `npm run dev` and `npm run preview`
   provide for Telegram's API. A hosted build has no such proxy; importing from image files still works.
-- "Generate New Recovery Key" does not ask for the account password, which most homeservers require
-  before the account's encryption identity can be replaced. The new key is created, but the session can
-  stay unverified. To reset the identity, use another client such as Element for now.
+- Resetting the encryption identity works with the account password, or with approval on the account
+  page (as on matrix.org). Homeservers that want it confirmed through single sign-on instead are not
+  supported yet; reset the identity in another client such as Element there.
 - Videos play inside the message with the browser's default controls, and the whole file is downloaded
   (and decrypted) before playback starts. There is no full-screen video viewer yet.
 - The access token is kept in the browser's `localStorage`.

@@ -4,6 +4,7 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  ExternalLink,
   KeyRound,
   Laptop,
   Loader2,
@@ -15,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { DEMO_ONLY } from '../config/hosting';
+import { AccountApprovalRequiredError, AccountPasswordRequiredError } from '../services/accountAuth';
 import { useChatStore } from '../store/useChatStore';
 
 type SecurityTab = 'overview' | 'recovery' | 'devices';
@@ -41,6 +43,9 @@ export function SecurityModal() {
   const [recoveryInput, setRecoveryInput] = useState('');
   const [newPassphrase, setNewPassphrase] = useState('');
   const [generatedKey, setGeneratedKey] = useState<string | null>(null);
+  const [accountPassword, setAccountPassword] = useState('');
+  const [needsPassword, setNeedsPassword] = useState(false);
+  const [approvalUrl, setApprovalUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -68,16 +73,31 @@ export function SecurityModal() {
     }
   };
 
-  const handleGenerateKey = async (e: FormEvent) => {
+  const handleGenerateKey = async (e: FormEvent, resetIdentity: boolean) => {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      const res = await setupRecoveryKey(newPassphrase || undefined);
+      const res = await setupRecoveryKey({
+        passphrase: resetIdentity ? undefined : newPassphrase || undefined,
+        resetIdentity,
+        accountPassword: accountPassword || undefined,
+      });
       setGeneratedKey(res.encodedRecoveryKey);
       setNewPassphrase('');
+      setAccountPassword('');
+      setNeedsPassword(false);
+      setApprovalUrl(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to set up 4S secret storage.');
+      if (err instanceof AccountPasswordRequiredError) {
+        setNeedsPassword(true);
+        setError(err.message);
+      } else if (err instanceof AccountApprovalRequiredError) {
+        // Shown as steps in the form, not as an error
+        setApprovalUrl(err.approvalUrl);
+      } else {
+        setError(err instanceof Error ? err.message : 'Failed to set up the recovery key.');
+      }
     } finally {
       setBusy(false);
     }
@@ -436,54 +456,108 @@ export function SecurityModal() {
                     </div>
                   </form>
 
-                  <form
-                    onSubmit={handleGenerateKey}
-                    className="session-card"
-                    style={{ gap: 10 }}
-                  >
-                    <div style={{ fontWeight: 700, fontSize: 14.5 }}>
-                      Set Up / Reset 4S Recovery Key
-                    </div>
-                    <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-                      Generate a new Matrix Secret Storage key &amp; Megolm key backup (optional
-                      passphrase).
-                    </div>
-                    <input
-                      id="matrix-new-passphrase"
-                      name="matrix-new-passphrase"
-                      type="password"
-                      className="modal-input"
-                      placeholder="Optional security passphrase"
-                      value={newPassphrase}
-                      onChange={(e) => setNewPassphrase(e.target.value)}
-                    />
-                    <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                      <button type="submit" className="pill-action-btn" disabled={busy}>
-                        {busy && <Loader2 size={14} className="spin" />}
-                        Generate New Recovery Key
-                      </button>
-                    </div>
-
-                    {generatedKey && (
-                      <div className="recovery-key-box">
-                        <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>
-                          Save this key in your password manager — it unlocks encrypted history:
-                        </div>
-                        <code className="recovery-key-code">{generatedKey}</code>
-                        <button
-                          type="button"
-                          className="pill-action-btn primary"
-                          style={{ marginTop: 8, padding: '5px 11px', fontSize: 12 }}
-                          onClick={() => {
-                            void navigator.clipboard?.writeText(generatedKey);
-                            showToast('Recovery Key copied to clipboard');
-                          }}
-                        >
-                          <Copy size={13} /> Copy Key
+                  {security.crossSigningKeysOnDevice ? (
+                    // This device holds the identity: a new key is all it takes, nothing is reset
+                    <form
+                      onSubmit={(e) => void handleGenerateKey(e, false)}
+                      className="session-card"
+                      style={{ gap: 10 }}
+                    >
+                      <div style={{ fontWeight: 700, fontSize: 14.5 }}>
+                        {security.secretStorageReady ? 'Change Recovery Key' : 'Set Up Recovery Key'}
+                      </div>
+                      <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                        {security.secretStorageReady
+                          ? 'Makes a new recovery key. Your identity and your key backup stay as they are; the old key stops working.'
+                          : 'Makes a recovery key that unlocks your encrypted messages on a new device.'}
+                      </div>
+                      <input
+                        id="matrix-new-passphrase"
+                        name="matrix-new-passphrase"
+                        type="password"
+                        className="modal-input"
+                        placeholder="Optional security passphrase"
+                        value={newPassphrase}
+                        onChange={(e) => setNewPassphrase(e.target.value)}
+                      />
+                      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                        <button type="submit" className="pill-action-btn" disabled={busy}>
+                          {busy && <Loader2 size={14} className="spin" />}
+                          Create New Recovery Key
                         </button>
                       </div>
-                    )}
-                  </form>
+                    </form>
+                  ) : (
+                    // No device has the identity's keys and the old recovery key is lost: the identity
+                    // itself is replaced, which the homeserver has to allow
+                    <form
+                      onSubmit={(e) => void handleGenerateKey(e, true)}
+                      className="session-card"
+                      style={{ gap: 10 }}
+                    >
+                      <div style={{ fontWeight: 700, fontSize: 14.5, color: 'var(--danger)' }}>
+                        Reset Encryption Identity
+                      </div>
+                      <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                        Only if you have lost your recovery key and have no other signed-in device to
+                        verify with. People you chat with will see that your identity changed, your other
+                        devices must be verified again, and messages only the old key backup could open
+                        stay unreadable.
+                      </div>
+                      {needsPassword && (
+                        <input
+                          id="matrix-account-password"
+                          name="matrix-account-password"
+                          type="password"
+                          autoComplete="current-password"
+                          className="modal-input"
+                          placeholder="Account password"
+                          value={accountPassword}
+                          onChange={(e) => setAccountPassword(e.target.value)}
+                          autoFocus
+                        />
+                      )}
+                      {approvalUrl && (
+                        <div className="recovery-approval-box">
+                          Your homeserver asks you to approve the reset on your account page first.
+                          <a href={approvalUrl} target="_blank" rel="noreferrer noopener">
+                            <ExternalLink size={13} /> Open Account Page
+                          </a>
+                          Then come back here and press Continue.
+                        </div>
+                      )}
+                      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                        <button
+                          type="submit"
+                          className="pill-action-btn danger"
+                          disabled={busy || (needsPassword && !accountPassword)}
+                        >
+                          {busy && <Loader2 size={14} className="spin" />}
+                          {approvalUrl ? 'Continue' : 'Reset Identity'}
+                        </button>
+                      </div>
+                    </form>
+                  )}
+
+                  {generatedKey && (
+                    <div className="recovery-key-box">
+                      <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 4 }}>
+                        Save this key in your password manager — it unlocks encrypted history:
+                      </div>
+                      <code className="recovery-key-code">{generatedKey}</code>
+                      <button
+                        type="button"
+                        className="pill-action-btn primary"
+                        style={{ marginTop: 8, padding: '5px 11px', fontSize: 12 }}
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(generatedKey);
+                          showToast('Recovery Key copied to clipboard');
+                        }}
+                      >
+                        <Copy size={13} /> Copy Key
+                      </button>
+                    </div>
+                  )}
                 </>
               )}
 
