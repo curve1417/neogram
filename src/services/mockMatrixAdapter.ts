@@ -245,9 +245,9 @@ export class MockMatrixAdapter implements MatrixClientAdapter {
       this.emit();
     }, 750);
 
-    // Trigger natural live demo reply in Elena's DM
-    if (input.roomId === ROOM_IDS.elena && input.content.msgtype !== 'm.notice') {
-      this.scheduleDemoReply(ROOM_IDS.elena, '@elena:matrix.org');
+    // Trigger natural live demo reply in Raymond Reddington's DM
+    if (input.roomId === ROOM_IDS.reddington && input.content.msgtype !== 'm.notice') {
+      this.scheduleDemoReply(ROOM_IDS.reddington, '@reddington:matrix.org');
     }
 
     return event;
@@ -1414,8 +1414,8 @@ export class MockMatrixAdapter implements MatrixClientAdapter {
         ? {
             ...i,
             isKnock: undefined,
-            inviterId: '@priya:element.io' as UserId,
-            inviterName: 'Priya Natarajan',
+            inviterId: '@dembe:element.io' as UserId,
+            inviterName: 'Dembe Zuma',
             invitedAt: Date.now(),
           }
         : i,

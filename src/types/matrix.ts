@@ -62,7 +62,7 @@ export interface RoomBridgeInfo {
 export interface MatrixUser {
   userId: UserId;
   displayName: string;
-  handle: string; // e.g. @elena
+  handle: string; // e.g. @reddington
   avatarColor: number; // 0..6 Telegram peer color index
   /** Authenticated Matrix `mxc://` avatar URI */
   avatarMxcUrl?: string;

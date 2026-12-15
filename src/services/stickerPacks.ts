@@ -362,7 +362,7 @@ export const SEED_IMAGE_PACKS: MatrixImagePack[] = [
         'pixel_perfect',
         'Pixel Perfect UX',
         makeStickerSvg({ bg1: '#2AABEE', bg2: '#229ED9', emoji: '🎨', badge: '1PX OK', badgeBg: '#0C4A6E', shape: 'circle' }),
-        ['🎨', 'design', 'ui', 'ux', 'pixel', 'elena']
+        ['🎨', 'design', 'ui', 'ux', 'pixel', 'reddington']
       ),
       item(
         'check_done',
