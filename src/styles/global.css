@@ -4809,6 +4809,19 @@ a:hover {
   border-color: var(--accent);
   color: var(--accent);
 }
+.attach-option-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+.attach-option-note svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
 .attach-preview-stage.circular-stage {
   align-items: center;
 }

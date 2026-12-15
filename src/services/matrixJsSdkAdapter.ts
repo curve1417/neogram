@@ -60,6 +60,7 @@ import {
 } from './matrixMedia';
 import { clearMediaCacheStorage, pruneMediaCache } from './mediaCache';
 import { classifyRoomKind } from './roomKind';
+import { isMediaSpoiler, spoilerContentKeys } from './mediaSpoiler';
 import { parseGeoUri } from '../utils/location';
 import { compileTelegramMarkdownToMatrixHtml } from '../utils/markdownToMatrixHtml';
 import {
@@ -729,9 +730,7 @@ export class MatrixJsSdkAdapter implements MatrixClientAdapter {
           const rawMsgtype = typeof content.msgtype === 'string' ? content.msgtype : 'm.text';
           const rawBody = typeof content.body === 'string' ? content.body : '';
           const cleanBody = stripMatrixReplyFallback(rawBody);
-          const hasSpoilerFlag = Boolean(
-            content['fi.mau.spoiler'] || content['xyz.amorgan.spoiler'] || content['org.neogram.spoiler']
-          );
+          const hasSpoilerFlag = isMediaSpoiler(content);
 
           if (rawMsgtype === 'm.image' && (rawUrl || encFile)) {
             const imgMime = typeof info.mimetype === 'string' ? info.mimetype : 'image/png';
@@ -2196,13 +2195,7 @@ export class MatrixJsSdkAdapter implements MatrixClientAdapter {
             : undefined;
         const effFormattedBody = effFormat ? (effContent.formatted_body as string) : undefined;
 
-        const hasSpoilerFlag = Boolean(
-          effContent['fi.mau.spoiler'] ||
-            effContent['xyz.amorgan.spoiler'] ||
-            effContent['org.neogram.spoiler'] ||
-            info['fi.mau.spoiler'] ||
-            info['xyz.amorgan.spoiler']
-        );
+        const hasSpoilerFlag = isMediaSpoiler(effContent, info);
 
         const linkPreviews = parseBeeperLinkPreviews(effContent);
 
@@ -3263,10 +3256,9 @@ export class MatrixJsSdkAdapter implements MatrixClientAdapter {
       }
     }
 
-    // Spoiler media interop (mautrix-telegram / Beeper / Neogram)
+    // Spoiler media interop (MSC4193 for Cinny, mautrix-telegram / Beeper, Neogram)
     if (input.spoiler && (input.kind === 'image' || input.kind === 'video')) {
-      payload['fi.mau.spoiler'] = true;
-      payload['org.neogram.spoiler'] = true;
+      Object.assign(payload, spoilerContentKeys());
     }
 
     // Animated GIF & circular Video Note interop (mautrix-telegram / Element / Neogram)

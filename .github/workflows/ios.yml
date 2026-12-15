@@ -4,8 +4,14 @@ name: iOS app
 # Artifacts. The app is not signed, since that needs a paid Apple developer account. Sideloading
 # tools such as AltStore or SideStore sign it with the installer's own Apple ID; an app signed with
 # a free Apple ID runs for 7 days before it has to be refreshed.
+#
+# Like CI, it runs for pull requests into main and for pushes to main, so every pull request can be
+# tried on an iPhone before it is merged. Only when the app itself changes, since a macOS runner is
+# slow to start. Any other branch can be built by hand under Actions (workflow_dispatch). The build
+# itself lives in .github/actions/build-ios, which the nightly run reuses.
 on:
-  push:
+  pull_request:
+    branches: [main]
     paths:
       - 'src/**'
       - 'public/**'
@@ -16,9 +22,23 @@ on:
       - 'capacitor.config.ts'
       - 'vite.config.ts'
       - '.github/workflows/ios.yml'
+      - '.github/actions/build-ios/**'
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'ios/**'
+      - 'index.html'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'capacitor.config.ts'
+      - 'vite.config.ts'
+      - '.github/workflows/ios.yml'
+      - '.github/actions/build-ios/**'
   workflow_dispatch:
 
-# A new push to the same branch replaces the build it makes obsolete
+# A new push to the same branch or pull request replaces the build it makes obsolete
 concurrency:
   group: ios-${{ github.ref }}
   cancel-in-progress: true
@@ -33,41 +53,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-
-      - name: Install exactly the locked dependencies
-        run: npm ci
-
-      # The app-mode web build (no Demo Mode), copied into ios/App/App/public
-      - name: Build the web app and copy it into the Xcode project
-        run: npm run ios:sync
-
-      # The run number as build number lets a sideloading tool recognise a newer build as an update
-      - name: Build the app without signing
-        run: |
-          xcodebuild build \
-            -project ios/App/App.xcodeproj \
-            -scheme App \
-            -configuration Release \
-            -destination 'generic/platform=iOS' \
-            -derivedDataPath build \
-            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY=""
-
-      # An .ipa is a zip archive with the app bundle in a Payload folder
-      - name: Package the app as Neogram.ipa
-        run: |
-          mkdir Payload
-          cp -R build/Build/Products/Release-iphoneos/App.app Payload/
-          zip -qry Neogram.ipa Payload
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Neogram-ios
-          path: Neogram.ipa
-          retention-days: 14
+      - uses: ./.github/actions/build-ios

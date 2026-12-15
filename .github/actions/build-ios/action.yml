@@ -1,0 +1,67 @@
+name: Build the iOS app
+description: >-
+  Builds the web app without Demo Mode, copies it into ios/ (the Capacitor project), builds an
+  unsigned .ipa from it and uploads the .ipa as an artifact of the workflow run. Needs a macOS
+  runner; the caller checks the repository out first.
+
+inputs:
+  ipa_name:
+    description: >-
+      File name of the .ipa. It is uploaded as the bare file, not zipped, so this is also the
+      artifact's name and the name of the download.
+    default: Neogram.ipa
+  retention_days:
+    description: Days the artifact is kept
+    default: '14'
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+        cache: npm
+
+    - name: Install exactly the locked dependencies
+      shell: bash
+      run: npm ci
+
+    # The app-mode web build (no Demo Mode), copied into ios/App/App/public
+    - name: Build the web app and copy it into the Xcode project
+      shell: bash
+      run: npm run ios:sync
+
+    # The build number is the time of the build in seconds. It only grows, whichever workflow built
+    # the app, so a sideloading tool recognises a newer pull request or nightly build as an update.
+    - name: Build the app without signing
+      shell: bash
+      run: |
+        xcodebuild build \
+          -project ios/App/App.xcodeproj \
+          -scheme App \
+          -configuration Release \
+          -destination 'generic/platform=iOS' \
+          -derivedDataPath build \
+          CURRENT_PROJECT_VERSION="$(date -u +%s)" \
+          CODE_SIGNING_ALLOWED=NO \
+          CODE_SIGNING_REQUIRED=NO \
+          CODE_SIGN_IDENTITY=""
+
+    # An .ipa is a zip archive with the app bundle in a Payload folder
+    - name: Package the app as an .ipa
+      shell: bash
+      env:
+        IPA_NAME: ${{ inputs.ipa_name }}
+      run: |
+        mkdir Payload
+        cp -R build/Build/Products/Release-iphoneos/App.app Payload/
+        zip -qry "$IPA_NAME" Payload
+
+    # Uploaded as the bare file, not zipped, so the download is the .ipa itself. Without the archive
+    # the artifact takes the file's name.
+    - uses: actions/upload-artifact@v7
+      with:
+        path: ${{ inputs.ipa_name }}
+        archive: false
+        retention-days: ${{ inputs.retention_days }}
+        if-no-files-found: error
