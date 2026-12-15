@@ -11,6 +11,8 @@ import { MessageList } from './MessageList';
 // chat 400px. Scrolling clamps like a browser's and reports a scroll event afterwards.
 
 const VIEWPORT = 400;
+/** The chat's height now: a test shortens it, as the on-screen keyboard does */
+let viewportHeight = VIEWPORT;
 const MESSAGE_HEIGHT = 50;
 const DATE_HEIGHT = 30;
 const heights = new Map<string, number>();
@@ -23,7 +25,7 @@ function heightOf(el: Element): number {
     return (id && heights.get(id)) || MESSAGE_HEIGHT;
   }
   if (html.classList.contains('timeline-spacer')) return parseFloat(html.style.height) || 0;
-  if (html.classList.contains('timeline-scroll')) return VIEWPORT;
+  if (html.classList.contains('timeline-scroll')) return viewportHeight;
   return 0;
 }
 
@@ -83,14 +85,14 @@ beforeAll(() => {
   const proto = HTMLElement.prototype;
   override(proto, 'offsetHeight', { get(this: HTMLElement) { return heightOf(this); } });
   override(proto, 'clientHeight', {
-    get(this: HTMLElement) { return this.classList.contains('timeline-scroll') ? VIEWPORT : 0; },
+    get(this: HTMLElement) { return this.classList.contains('timeline-scroll') ? viewportHeight : 0; },
   });
   override(proto, 'clientWidth', {
     get(this: HTMLElement) { return this.classList.contains('timeline-scroll') ? 600 : 0; },
   });
   override(proto, 'scrollHeight', {
     get(this: HTMLElement) {
-      return this.classList.contains('timeline-scroll') ? Math.max(VIEWPORT, contentHeight(this)) : 0;
+      return this.classList.contains('timeline-scroll') ? Math.max(viewportHeight, contentHeight(this)) : 0;
     },
   });
   override(proto, 'scrollTop', {
@@ -125,6 +127,7 @@ afterAll(() => {
 afterEach(() => {
   cleanup();
   heights.clear();
+  viewportHeight = VIEWPORT;
 });
 
 beforeEach(() => {
@@ -325,6 +328,32 @@ describe('MessageList', () => {
     await settle();
     expect(distanceFromBottom()).toBe(0);
     expect(isDrawn('$e302')).toBe(true);
+  });
+
+  it('keeps the bottom of the chat in place when the on-screen keyboard makes it shorter', async () => {
+    renderList(messages(0, 300));
+    await settle();
+    const resizeChat = async (height: number) => {
+      viewportHeight = height;
+      act(() => {
+        for (const observer of observers) observer.fire(scroller());
+      });
+      await settle();
+    };
+
+    // At the newest message: it stays in view above the keyboard, and after it closes
+    await resizeChat(120);
+    expect(distanceFromBottom()).toBe(0);
+    await resizeChat(VIEWPORT);
+    expect(distanceFromBottom()).toBe(0);
+
+    // Scrolled up: what was at the bottom edge of the chat stays at its bottom edge
+    await scrollTo(6000);
+    const bottomEdge = scroller().scrollTop + scroller().clientHeight;
+    await resizeChat(120);
+    expect(scroller().scrollTop + scroller().clientHeight).toBe(bottomEdge);
+    await resizeChat(VIEWPORT);
+    expect(scroller().scrollTop + scroller().clientHeight).toBe(bottomEdge);
   });
 
   it('jumps to a loaded message that is not drawn, as replies and pinned messages do', async () => {

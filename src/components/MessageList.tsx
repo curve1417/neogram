@@ -420,6 +420,25 @@ export function MessageList({ room, events, allRoomEvents }: MessageListProps) {
     }
   }, [viewKey, lastEventId, lastEvent?.senderId, currentUserId, virtualizer]);
 
+  // When the list gets shorter or taller (the on-screen keyboard opening or closing, a phone turned)
+  // its bottom edge stays where it was in the conversation, so the newest messages move up with the
+  // composer instead of disappearing behind the keyboard
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    let lastHeight = el.clientHeight;
+    const observer = new ResizeObserver(() => {
+      const height = el.clientHeight;
+      const change = lastHeight - height;
+      lastHeight = height;
+      if (change === 0 || height === 0) return;
+      if (isAtBottomRef.current) virtualizer.scrollToEnd();
+      else el.scrollTop += change;
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [virtualizer]);
+
   const handleScroll = () => {
     const el = scrollRef.current;
     if (!el) return;
