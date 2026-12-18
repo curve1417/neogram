@@ -64,6 +64,7 @@ import {
   saveNotificationPrefs,
   type NotificationPrefs,
 } from '../services/notifications';
+import { isKeptAsNotSent, sendErrorReason } from '../services/sendFailure';
 import { loadChatPrefs, saveChatPrefs, type ChatPrefs } from '../services/chatPrefs';
 import { classifyBridgedContact } from '../utils/bridgedAccounts';
 import { revealTimelineEvent } from '../utils/timelineNavigator';
@@ -593,6 +594,8 @@ interface ChatState {
   saveImagePack: (input: SaveImagePackInput) => Promise<MatrixImagePack>;
   saveEdit: (eventId: EventId, newBody: string) => Promise<void>;
   deleteMessage: (roomId: RoomId, eventId: EventId) => Promise<void>;
+  resendMessage: (roomId: RoomId, eventId: EventId) => Promise<void>;
+  discardMessage: (roomId: RoomId, eventId: EventId) => Promise<void>;
   deleteSelectedMessages: () => Promise<void>;
   requestDeleteMessages: (roomId: RoomId, eventIds: EventId[]) => void;
   cancelPendingDelete: () => void;
@@ -701,6 +704,8 @@ const BOOT_ADAPTER: MatrixClientAdapter = {
   resolveMediaUrl: async () => null,
   editMessage: async () => {},
   redactMessage: async () => {},
+  resendMessage: async () => {},
+  discardMessage: async () => {},
   toggleReaction: async () => {},
   toggleChecklistItem: async () => {},
   togglePinEvent: async () => false,
@@ -1584,14 +1589,21 @@ export const useChatStore = create<ChatState>((set, get) => {
         : undefined;
       const threadRootId = activeThreadRootId ?? repliedEv?.threadRootId ?? undefined;
 
-      await activeAdapter.sendMessage({
-        roomId: activeRoomId,
-        content,
-        replyToEventId: replyToEventId ?? undefined,
-        replyQuote: replyToEventId && replyQuoteText ? replyQuoteText : undefined,
-        threadRootId,
-        topicId,
-      });
+      try {
+        await activeAdapter.sendMessage({
+          roomId: activeRoomId,
+          content,
+          replyToEventId: replyToEventId ?? undefined,
+          replyQuote: replyToEventId && replyQuoteText ? replyQuoteText : undefined,
+          threadRootId,
+          topicId,
+        });
+      } catch (err) {
+        // The reply went with the message that stays in the chat as not sent; otherwise it stays
+        // set, for sending the text again
+        if (isKeptAsNotSent(err)) set({ replyToEventId: null, replyQuoteText: null });
+        throw err;
+      }
       set({ replyToEventId: null, replyQuoteText: null });
     },
 
@@ -1716,7 +1728,7 @@ export const useChatStore = create<ChatState>((set, get) => {
         persistSavedGifs(next);
         set({ savedGifs: next });
       } catch (err) {
-        get().showToast(err instanceof Error ? err.message : 'Failed to send GIF');
+        get().showToast(`GIF not sent: ${sendErrorReason(err)}`);
       }
     },
 
@@ -1749,7 +1761,9 @@ export const useChatStore = create<ChatState>((set, get) => {
         });
         set({ replyToEventId: null, replyQuoteText: null });
       } catch (err) {
-        get().showToast(err instanceof Error ? err.message : 'Failed to upload attachment');
+        // Passed on, so the dialog or recorder that sent it keeps what did not reach the chat
+        if (isKeptAsNotSent(err)) set({ replyToEventId: null, replyQuoteText: null });
+        throw err;
       }
     },
 
@@ -1977,6 +1991,19 @@ export const useChatStore = create<ChatState>((set, get) => {
       await activeAdapter.editMessage(activeRoomId, eventId, newBody);
       set({ editingEventId: null });
       get().showToast('Message edited');
+    },
+
+    resendMessage: async (roomId, eventId) => {
+      try {
+        await activeAdapter.resendMessage(roomId, eventId);
+      } catch (err) {
+        get().showToast(`Still not sent: ${sendErrorReason(err)}`);
+      }
+    },
+
+    discardMessage: async (roomId, eventId) => {
+      await activeAdapter.discardMessage(roomId, eventId);
+      set((s) => ({ selectedEventIds: s.selectedEventIds.filter((id) => id !== eventId) }));
     },
 
     deleteMessage: async (roomId, eventId) => {

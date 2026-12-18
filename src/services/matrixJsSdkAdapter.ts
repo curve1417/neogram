@@ -67,6 +67,7 @@ import {
   readUiaChallenge,
 } from './accountAuth';
 import { classifyRoomKind } from './roomKind';
+import { MessageNotSentError } from './sendFailure';
 import { isMediaSpoiler, spoilerContentKeys } from './mediaSpoiler';
 import { parseGeoUri } from '../utils/location';
 import { compileTelegramMarkdownToMatrixHtml } from '../utils/markdownToMatrixHtml';
@@ -1946,7 +1947,9 @@ export class MatrixJsSdkAdapter implements MatrixClientAdapter {
         let status: DeliveryStatus | undefined;
         if (senderId === myUserId) {
           const evStatus = ev.status;
-          if (
+          if (evStatus === sdk.EventStatus.NOT_SENT) {
+            status = 'failed';
+          } else if (
             evStatus === sdk.EventStatus.SENDING ||
             evStatus === sdk.EventStatus.ENCRYPTING ||
             evStatus === sdk.EventStatus.QUEUED
@@ -2915,11 +2918,7 @@ export class MatrixJsSdkAdapter implements MatrixClientAdapter {
       }
     }
 
-    const res = await this.client.sendEvent(
-      input.roomId,
-      'm.room.message' as never,
-      payload as never
-    );
+    const res = await this.sendTimelineEvent(input.roomId, 'm.room.message', payload);
 
     delete this.drafts[input.roomId];
     this.scheduleRebuild();
@@ -3089,7 +3088,7 @@ export class MatrixJsSdkAdapter implements MatrixClientAdapter {
       }
     }
 
-    const res = await this.client.sendEvent(input.roomId, 'm.sticker' as never, payload as never);
+    const res = await this.sendTimelineEvent(input.roomId, 'm.sticker', payload);
     this.scheduleRebuild();
 
     return {
@@ -3292,11 +3291,7 @@ export class MatrixJsSdkAdapter implements MatrixClientAdapter {
       }
     }
 
-    const res = await this.client.sendEvent(
-      input.roomId,
-      'm.room.message' as never,
-      payload as never
-    );
+    const res = await this.sendTimelineEvent(input.roomId, 'm.room.message', payload);
     this.scheduleRebuild();
 
     const effectiveGif =
@@ -3490,11 +3485,7 @@ export class MatrixJsSdkAdapter implements MatrixClientAdapter {
       }
     }
 
-    const res = await this.client.sendEvent(
-      input.roomId,
-      'org.matrix.msc3381.poll.start' as never,
-      payload as never
-    );
+    const res = await this.sendTimelineEvent(input.roomId, 'org.matrix.msc3381.poll.start', payload);
     this.scheduleRebuild();
 
     return {
@@ -3646,6 +3637,63 @@ export class MatrixJsSdkAdapter implements MatrixClientAdapter {
     }
 
     await this.client.sendEvent(roomId, 'm.room.message' as never, payload as never);
+    this.scheduleRebuild();
+  }
+
+  /**
+   * Sends an event that shows up in the chat as a message. matrix-js-sdk puts a local copy in the
+   * chat first; when sending fails, that copy stays there marked as not sent, and this throws
+   * MessageNotSentError so the composer knows the text is not lost
+   */
+  private async sendTimelineEvent(
+    roomId: RoomId,
+    eventType: string,
+    content: Record<string, unknown>,
+  ): Promise<{ event_id: string }> {
+    const client = this.client;
+    if (!client) throw new Error('Matrix client is not connected.');
+    const txnId = client.makeTxnId();
+    try {
+      return await client.sendEvent(roomId, eventType as never, content as never, txnId);
+    } catch (err) {
+      this.scheduleRebuild();
+      const localCopy = client.getRoom(roomId)?.getEventForTxnId(txnId);
+      if (localCopy && localCopy.status === this.sdkModule?.EventStatus.NOT_SENT) {
+        throw new MessageNotSentError(err);
+      }
+      throw err;
+    }
+  }
+
+  /** A message of one's own that is still on this device only: sending it failed, or it is on its way */
+  private findLocalMessage(roomId: RoomId, eventId: EventId) {
+    const room = this.client?.getRoom(roomId);
+    if (!room) return null;
+    const event =
+      room.findEventById(eventId) ??
+      room.getLiveTimeline().getEvents().find((ev) => ev.getId() === eventId);
+    return event ? { room, event } : null;
+  }
+
+  async resendMessage(roomId: RoomId, eventId: EventId): Promise<void> {
+    if (!this.client) throw new Error('Matrix client is not connected.');
+    const found = this.findLocalMessage(roomId, eventId);
+    if (!found) throw new Error('This message is no longer in the chat.');
+    if (found.event.status !== this.sdkModule?.EventStatus.NOT_SENT) return;
+    try {
+      await this.client.resendEvent(found.event, found.room);
+    } finally {
+      this.scheduleRebuild();
+    }
+  }
+
+  async discardMessage(roomId: RoomId, eventId: EventId): Promise<void> {
+    if (!this.client) return;
+    const found = this.findLocalMessage(roomId, eventId);
+    // Only a message the server never got can be thrown away like this; a sent one is deleted for everyone
+    if (found && found.event.status === this.sdkModule?.EventStatus.NOT_SENT) {
+      this.client.cancelPendingEvent(found.event);
+    }
     this.scheduleRebuild();
   }
 

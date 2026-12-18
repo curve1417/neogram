@@ -10,6 +10,7 @@ import {
   Video,
   X,
 } from 'lucide-react';
+import { isKeptAsNotSent, sendErrorReason } from '../services/sendFailure';
 import { useChatStore } from '../store/useChatStore';
 import { readVideoMetadata } from '../services/matrixMedia';
 import { formatDuration } from '../utils/format';
@@ -193,7 +194,9 @@ export function VideoNoteRecorderModal() {
       if (meta?.thumbnailPreviewUrl) URL.revokeObjectURL(meta.thumbnailPreviewUrl);
       setOpen(false);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to send video note');
+      // Kept in the chat with a red mark: sending it again from here would make a second copy
+      if (isKeptAsNotSent(err)) setOpen(false);
+      showToast(`Video message not sent: ${sendErrorReason(err)}`);
     } finally {
       setSending(false);
     }

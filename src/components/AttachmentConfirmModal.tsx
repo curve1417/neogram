@@ -13,6 +13,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { isKeptAsNotSent, sendErrorReason } from '../services/sendFailure';
 import { useChatStore } from '../store/useChatStore';
 import { formatBytes, formatDuration } from '../utils/format';
 
@@ -61,6 +62,7 @@ export function AttachmentConfirmModal() {
       imageCount >= 2
         ? `neogram_album_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
         : undefined;
+    let sentCount = 0;
     try {
       for (let i = 0; i < itemsToSend.length; i++) {
         const item = itemsToSend[i];
@@ -93,6 +95,7 @@ export function AttachmentConfirmModal() {
           thumbnailWidth: item.thumbnailWidth,
           thumbnailHeight: item.thumbnailHeight,
         });
+        sentCount++;
       }
       if (trimmedCaption) {
         setRoomDraft(activeRoom.roomId, '');
@@ -102,6 +105,17 @@ export function AttachmentConfirmModal() {
         activeRoom.encrypted
           ? `Sent ${itemsToSend.length} encrypted attachment${itemsToSend.length > 1 ? 's' : ''}`
           : `Sent ${itemsToSend.length} attachment${itemsToSend.length > 1 ? 's' : ''}`
+      );
+    } catch (err) {
+      // What reached the chat leaves this dialog, a failed one with its red mark included; the rest
+      // stays here to send again. The caption went with the first one
+      const reached = isKeptAsNotSent(err) ? sentCount + 1 : sentCount;
+      for (const item of itemsToSend.slice(0, reached)) removePendingAttachment(item.id);
+      if (reached > 0) setCaption('');
+      showToast(
+        isKeptAsNotSent(err)
+          ? `Not sent: ${sendErrorReason(err)}. Tap the red mark to try again`
+          : `Not sent: ${sendErrorReason(err)}`
       );
     } finally {
       setSending(false);

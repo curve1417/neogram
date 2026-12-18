@@ -18,6 +18,7 @@ import {
   Pin,
   Plus,
   Reply,
+  RotateCw,
   Search,
   Trash2,
   Volume2,
@@ -60,6 +61,8 @@ export function ContextMenu() {
   const togglePinEvent = useChatStore((s) => s.togglePinEvent);
   const toggleSelectEvent = useChatStore((s) => s.toggleSelectEvent);
   const requestDeleteMessages = useChatStore((s) => s.requestDeleteMessages);
+  const resendMessage = useChatStore((s) => s.resendMessage);
+  const discardMessage = useChatStore((s) => s.discardMessage);
   const openForwardModal = useChatStore((s) => s.openForwardModal);
   const openUserProfile = useChatStore((s) => s.openUserProfile);
 
@@ -361,6 +364,48 @@ export function ContextMenu() {
       (event.content.msgtype === 'm.video' && !event.content.media?.isVideoNote) ||
       event.content.msgtype === 'm.file' ||
       (event.content.msgtype === 'm.audio' && event.content.media?.isVoice === false));
+
+  // The server never got it: replying, reacting, editing or forwarding would point at nothing there
+  if (event.status === 'failed') {
+    return (
+      <div ref={fit.ref} className="context-menu" style={fit.style} onClick={(e) => e.stopPropagation()} role="menu">
+        <div className="context-menu-note">Not sent</div>
+        <button
+          type="button"
+          className="menu-item-btn"
+          onClick={() => {
+            void resendMessage(room.roomId, event.eventId);
+            openContextMenu(null);
+          }}
+        >
+          <RotateCw size={16} /> Retry
+        </button>
+        {event.content.body && !event.content.media && (
+          <button
+            type="button"
+            className="menu-item-btn"
+            onClick={() => {
+              void navigator.clipboard?.writeText(event.content.body);
+              showToast('Message copied');
+              openContextMenu(null);
+            }}
+          >
+            <Copy size={16} /> Copy Text
+          </button>
+        )}
+        <button
+          type="button"
+          className="menu-item-btn danger"
+          onClick={() => {
+            void discardMessage(room.roomId, event.eventId);
+            openContextMenu(null);
+          }}
+        >
+          <Trash2 size={16} /> Delete
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div
