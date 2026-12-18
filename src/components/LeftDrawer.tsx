@@ -1,75 +1,74 @@
 import { useRef, useState } from 'react';
-import { Capacitor } from '@capacitor/core';
 import {
   Archive,
-  Bell,
-  BellOff,
   Bookmark,
   Camera,
   Check,
-  Eye,
-  EyeOff,
-  HardDrive,
-  Keyboard,
   Layers,
-  Palette,
+  Moon,
   Pencil,
   Plus,
   Server,
-  ShieldCheck,
-  Volume2,
-  VolumeX,
+  Settings,
   X,
 } from 'lucide-react';
-import { getFontMeta, getThemeMeta } from '../config/appearance';
+import { THEME_CATALOG, getThemeMeta } from '../config/appearance';
 import { DEMO_ONLY } from '../config/hosting';
-import {
-  getBrowserNotificationPermission,
-  playNotificationChime,
-  requestBrowserNotificationPermission,
-} from '../services/notifications';
 import { useChatStore } from '../store/useChatStore';
-import { useMediaQuery } from '../hooks/useMediaQuery';
 import type { ThemeMode } from '../types/matrix';
 import { Avatar } from './Avatar';
 
-const QUICK_THEMES: { id: ThemeMode; label: string; bg: string }[] = [
-  { id: 'night', label: 'Night', bg: 'linear-gradient(135deg, #212121 50%, #8774e1 50%)' },
-  { id: 'day', label: 'Day', bg: 'linear-gradient(135deg, #ffffff 50%, #3390ec 50%)' },
-  { id: 'tinted', label: 'Tinted', bg: 'linear-gradient(135deg, #17212b 50%, #5288c1 50%)' },
-  { id: 'gruvbox-dark', label: 'Gruvbox', bg: 'linear-gradient(135deg, #282828 50%, #fe8019 50%)' },
-  { id: 'solarized-dark', label: 'Sol Dark', bg: 'linear-gradient(135deg, #002b36 50%, #268bd2 50%)' },
-  { id: 'catppuccin-mocha', label: 'Mocha', bg: 'linear-gradient(135deg, #1e1e2e 50%, #cba6f7 50%)' },
-];
+const NIGHT_MODE_THEMES_KEY = 'neogram:nightModeThemes:v1';
 
+/**
+ * The dark theme Night Mode turns on, or the light one it goes back to: the one last used of that
+ * kind, so a Gruvbox fan who turns Night Mode off and on again gets Gruvbox back, not Night
+ */
+function lastThemeOfKind(dark: boolean): ThemeMode {
+  try {
+    const saved = JSON.parse(localStorage.getItem(NIGHT_MODE_THEMES_KEY) ?? '{}') as Record<string, unknown>;
+    const id = saved[dark ? 'dark' : 'light'];
+    const meta = THEME_CATALOG.find((t) => t.id === id);
+    if (meta && meta.isDark === dark) return meta.id;
+  } catch {
+    // ignore storage errors
+  }
+  return dark ? 'night' : 'day';
+}
+
+function rememberTheme(theme: ThemeMode) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(NIGHT_MODE_THEMES_KEY) ?? '{}') as Record<string, unknown>;
+    saved[getThemeMeta(theme).isDark ? 'dark' : 'light'] = theme;
+    localStorage.setItem(NIGHT_MODE_THEMES_KEY, JSON.stringify(saved));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+/**
+ * Telegram's side menu: the profile, the places to go and Settings, where every setting lives
+ * (SettingsModal.tsx), plus Night Mode as a switch
+ */
 export function LeftDrawer() {
   const open = useChatStore((s) => s.leftDrawerOpen);
   const setOpen = useChatStore((s) => s.setLeftDrawerOpen);
   const currentUserId = useChatStore((s) => s.currentUserId);
   const session = useChatStore((s) => s.session);
-  const security = useChatStore((s) => s.security);
   const rooms = useChatStore((s) => s.rooms);
   const users = useChatStore((s) => s.users);
   const showToast = useChatStore((s) => s.showToast);
   const theme = useChatStore((s) => s.theme);
-  const fontFamily = useChatStore((s) => s.fontFamily);
   const setTheme = useChatStore((s) => s.setTheme);
   const selectRoom = useChatStore((s) => s.selectRoom);
   const setShowArchived = useChatStore((s) => s.setShowArchived);
   const setNewChatOpen = useChatStore((s) => s.setNewChatOpen);
   const setNewChatMode = useChatStore((s) => s.setNewChatMode);
-  const setAppearanceOpen = useChatStore((s) => s.setAppearanceOpen);
-  const setStorageUsageOpen = useChatStore((s) => s.setStorageUsageOpen);
+  const setSettingsOpen = useChatStore((s) => s.setSettingsOpen);
   const setLoginModalOpen = useChatStore((s) => s.setLoginModalOpen);
-  const setSecurityModalOpen = useChatStore((s) => s.setSecurityModalOpen);
-  const setShortcutsOpen = useChatStore((s) => s.setShortcutsOpen);
-  const hasFinePointer = useMediaQuery('(any-pointer: fine)');
   const openUserProfile = useChatStore((s) => s.openUserProfile);
   const setMyProfile = useChatStore((s) => s.setMyProfile);
-  const notificationPrefs = useChatStore((s) => s.notificationPrefs);
-  const setNotificationPrefs = useChatStore((s) => s.setNotificationPrefs);
 
-  const [permState, setPermState] = useState(() => getBrowserNotificationPermission());
   const [editingProfile, setEditingProfile] = useState(false);
   const [profileNameDraft, setProfileNameDraft] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
@@ -77,28 +76,11 @@ export function LeftDrawer() {
 
   if (!open) return null;
   const me = users[currentUserId];
-  const activeThemeMeta = getThemeMeta(theme);
-  const activeFontMeta = getFontMeta(fontFamily);
+  const nightMode = getThemeMeta(theme).isDark;
 
-  const handleToggleDesktopNotif = async () => {
-    if (permState === 'unsupported') {
-      showToast('This browser does not support desktop notifications');
-      return;
-    }
-    if (notificationPrefs.desktopEnabled && permState === 'granted') {
-      setNotificationPrefs({ desktopEnabled: false });
-      showToast('Desktop notifications paused');
-      return;
-    }
-    const nextPerm = await requestBrowserNotificationPermission();
-    setPermState(nextPerm);
-    if (nextPerm === 'granted') {
-      setNotificationPrefs({ desktopEnabled: true });
-      showToast('Desktop notifications enabled');
-    } else if (nextPerm === 'denied') {
-      setNotificationPrefs({ desktopEnabled: false });
-      showToast('Notifications blocked in browser site settings');
-    }
+  const toggleNightMode = () => {
+    rememberTheme(theme);
+    setTheme(lastThemeOfKind(!nightMode));
   };
 
   return (
@@ -323,213 +305,26 @@ export function LeftDrawer() {
             type="button"
             className="menu-item-btn"
             onClick={() => {
-              setAppearanceOpen(true);
+              setSettingsOpen(true);
               setOpen(false);
             }}
           >
-            <Palette size={18} color="var(--accent)" />
-            <div style={{ flex: 1 }}>
-              <div>Themes & Fonts</div>
-              <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                {activeThemeMeta.shortName} · {activeFontMeta.name}
-              </div>
-            </div>
+            <Settings size={18} color="var(--text-secondary)" />
+            Settings
           </button>
-
-          {/* The media cache belongs to a signed-in account; the GitHub Pages demo never has one */}
-          {!DEMO_ONLY && (
-            <button
-              type="button"
-              className="menu-item-btn"
-              onClick={() => {
-                setStorageUsageOpen(true);
-                setOpen(false);
-              }}
-            >
-              <HardDrive size={18} color="var(--text-secondary)" />
-              Storage Usage
-            </button>
-          )}
-
-          {/* Shortcuts need a keyboard: shown where there is a mouse or trackpad, not on a phone */}
-          {hasFinePointer && (
-            <button
-              type="button"
-              className="menu-item-btn"
-              onClick={() => {
-                setShortcutsOpen(true);
-                setOpen(false);
-              }}
-            >
-              <Keyboard size={18} color="var(--text-secondary)" />
-              Keyboard Shortcuts
-            </button>
-          )}
-
-          {!DEMO_ONLY && (
-            <button
-              type="button"
-              className="menu-item-btn"
-              onClick={() => {
-                setLoginModalOpen(true);
-                setOpen(false);
-              }}
-            >
-              <Server size={18} color="var(--accent)" />
-              <div style={{ flex: 1 }}>
-                <div>{session ? 'Matrix Session' : 'Sign in to Matrix'}</div>
-                <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                  {session ? `${session.serverName} · ${session.deviceId}` : 'Homeserver discovery & login'}
-                </div>
-              </div>
-            </button>
-          )}
 
           <button
             type="button"
             className="menu-item-btn"
-            onClick={() => {
-              setSecurityModalOpen(true);
-              setOpen(false);
-            }}
+            role="switch"
+            aria-checked={nightMode}
+            onClick={toggleNightMode}
           >
-            <ShieldCheck size={18} color={security.deviceVerified ? 'var(--success)' : 'var(--accent)'} />
-            <div style={{ flex: 1 }}>
-              <div>Encryption &amp; Verification</div>
-              <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                {security.deviceVerified
-                  ? 'Verified · 4S Key Backup active'
-                  : DEMO_ONLY
-                  ? 'Verify with Emojis'
-                  : 'Verify with Emojis or Recovery Key'}
-              </div>
-            </div>
+            <Moon size={18} color="var(--text-secondary)" />
+            <span style={{ flex: 1 }}>Night Mode</span>
+            <span className={`settings-switch${nightMode ? ' on' : ''}`} aria-hidden="true" />
           </button>
-
-          <div className="drawer-notif-section">
-            <div className="drawer-section-label">Notifications</div>
-            {/* Left out in the Android and iOS apps, whose web views show no browser notifications,
-                and wherever else the browser has none: there it could only ever say N/A */}
-            {permState !== 'unsupported' && !Capacitor.isNativePlatform() && (
-              <button
-                type="button"
-                className="menu-item-btn"
-                onClick={() => void handleToggleDesktopNotif()}
-              >
-                {notificationPrefs.desktopEnabled && permState === 'granted' ? (
-                  <Bell size={17} color="var(--accent)" />
-                ) : (
-                  <BellOff size={17} color="var(--text-secondary)" />
-                )}
-                <span style={{ flex: 1 }}>Desktop Alerts</span>
-                <span
-                  className={`drawer-status-pill ${
-                    notificationPrefs.desktopEnabled && permState === 'granted'
-                      ? 'on'
-                      : permState === 'denied'
-                      ? 'blocked'
-                      : ''
-                  }`}
-                >
-                  {permState === 'denied'
-                    ? 'Blocked'
-                    : notificationPrefs.desktopEnabled && permState === 'granted'
-                    ? 'On'
-                    : permState === 'default'
-                    ? 'Enable'
-                    : 'Off'}
-                </span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              className="menu-item-btn"
-              onClick={() => {
-                const next = !notificationPrefs.soundEnabled;
-                setNotificationPrefs({ soundEnabled: next });
-                if (next) playNotificationChime();
-              }}
-            >
-              {notificationPrefs.soundEnabled ? (
-                <Volume2 size={17} color="var(--accent)" />
-              ) : (
-                <VolumeX size={17} color="var(--text-secondary)" />
-              )}
-              <span style={{ flex: 1 }}>Message Sound</span>
-              <span className={`drawer-status-pill ${notificationPrefs.soundEnabled ? 'on' : ''}`}>
-                {notificationPrefs.soundEnabled ? 'On' : 'Off'}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              className="menu-item-btn"
-              onClick={() =>
-                setNotificationPrefs({ showPreview: !notificationPrefs.showPreview })
-              }
-            >
-              {notificationPrefs.showPreview ? (
-                <Eye size={17} color="var(--text-secondary)" />
-              ) : (
-                <EyeOff size={17} color="var(--text-secondary)" />
-              )}
-              <span style={{ flex: 1 }}>Message Previews</span>
-              <span className={`drawer-status-pill ${notificationPrefs.showPreview ? 'on' : ''}`}>
-                {notificationPrefs.showPreview ? 'On' : 'Hidden'}
-              </span>
-            </button>
-          </div>
-
-          <div
-            style={{
-              marginTop: 14,
-              paddingTop: 12,
-              borderTop: '1px solid var(--border-subtle)',
-            }}
-          >
-            <div
-              style={{
-                fontSize: 12,
-                fontWeight: 600,
-                color: 'var(--text-secondary)',
-                padding: '0 14px 2px',
-                textTransform: 'uppercase',
-                letterSpacing: '0.04em',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-              }}
-            >
-              <span>Quick Themes</span>
-              <button
-                type="button"
-                style={{ fontSize: 11.5, color: 'var(--accent)', fontWeight: 600, textTransform: 'none' }}
-                onClick={() => {
-                  setAppearanceOpen(true);
-                  setOpen(false);
-                }}
-              >
-                All 11 →
-              </button>
-            </div>
-            <div className="theme-switcher">
-              {QUICK_THEMES.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  className={`theme-option ${theme === t.id ? 'active' : ''}`}
-                  onClick={() => setTheme(t.id)}
-                  aria-pressed={theme === t.id}
-                >
-                  <span className="theme-swatch" style={{ background: t.bg }} />
-                  {t.label}
-                </button>
-              ))}
-            </div>
-          </div>
         </div>
-
         <div
           style={{
             padding: '12px 18px',
