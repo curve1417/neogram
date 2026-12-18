@@ -101,6 +101,10 @@ export interface MatrixClientAdapter {
   resolveMediaUrl(source: MediaSourceDescriptor): Promise<string | null>;
   editMessage(roomId: RoomId, eventId: EventId, newBody: string): Promise<void>;
   redactMessage(roomId: RoomId, eventId: EventId): Promise<void>;
+  /** Sends again a message of one's own that failed to send */
+  resendMessage(roomId: RoomId, eventId: EventId): Promise<void>;
+  /** Throws away a message of one's own that failed to send; the server never had it */
+  discardMessage(roomId: RoomId, eventId: EventId): Promise<void>;
   toggleReaction(roomId: RoomId, eventId: EventId, emoji: string): Promise<void>;
   toggleChecklistItem(roomId: RoomId, eventId: EventId, itemId: string): Promise<void>;
   togglePinEvent(roomId: RoomId, eventId: EventId): Promise<boolean>;

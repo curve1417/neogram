@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import {
+  AlertCircle,
   Check,
   ChevronRight,
   Download,
@@ -554,7 +555,7 @@ export function MessageBubble({
       {...longPress}
       onClick={handleRowClick}
       onDoubleClick={() => {
-        if (!isSelecting) setReplyTo(event.eventId);
+        if (!isSelecting && event.status !== 'failed') setReplyTo(event.eventId);
       }}
     >
       {isSelecting && (
@@ -594,6 +595,22 @@ export function MessageBubble({
       )}
 
       {isOutgoing && hoverActions}
+      {/* As in Telegram: a red mark beside a message that was not sent, which offers Retry and Delete */}
+      {isOutgoing && event.status === 'failed' && (
+        <button
+          type="button"
+          className="msg-failed-btn"
+          aria-label="Not sent. Retry or delete"
+          title="Not sent"
+          onClick={(e) => {
+            e.stopPropagation();
+            const box = e.currentTarget.getBoundingClientRect();
+            openContextMenu({ kind: 'message', x: box.left, y: box.bottom, roomId: event.roomId, eventId: event.eventId });
+          }}
+        >
+          <AlertCircle size={22} />
+        </button>
+      )}
 
       <div className="bubble-wrap">
         {isSticker && event.sticker ? (

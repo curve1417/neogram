@@ -33,6 +33,7 @@ import type { AdapterListener, MatrixClientAdapter, MatrixSnapshot } from './mat
 import { createInitialSnapshot, ROOM_IDS, SEED_SPACE_ROOMS } from './seedData';
 import { LOCAL_PACK_ROOM_ID, loadLocalSavedPacks, saveLocalPack } from './localPackStorage';
 import { blobToDataUrl } from './telegramStickers';
+import { MessageNotSentError } from './sendFailure';
 import { compileTelegramMarkdownToMatrixHtml } from '../utils/markdownToMatrixHtml';
 
 const NOTES_STORAGE_KEY = 'neogram:contactNotes:v1';
@@ -120,6 +121,9 @@ function generateMockRecoveryKey(): string {
 }
 
 let eventCounter = 1000;
+/** The browser says there is no network, as with the network turned off in its developer tools */
+const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+
 const nextEventId = (): EventId => `$ev_${Date.now()}_${++eventCounter}`;
 
 export class MockMatrixAdapter implements MatrixClientAdapter {
@@ -234,16 +238,13 @@ export class MockMatrixAdapter implements MatrixClientAdapter {
     this.updateRoom(input.roomId, (r) => ({ ...r, draft: '' }));
     this.emit();
 
-    // Simulate Matrix server ack -> sent -> read
-    window.setTimeout(() => {
-      this.patchEvent(input.roomId, event.eventId, (e) => ({ ...e, status: 'sent' }));
+    // Offline, a message fails as it would against a real server, so the red mark can be tried out
+    if (isOffline()) {
+      this.patchEvent(input.roomId, event.eventId, (e) => ({ ...e, status: 'failed' }));
       this.emit();
-    }, 180);
-
-    window.setTimeout(() => {
-      this.patchEvent(input.roomId, event.eventId, (e) => ({ ...e, status: 'read' }));
-      this.emit();
-    }, 750);
+      throw new MessageNotSentError(new Error('No internet connection'));
+    }
+    this.simulateDelivery(input.roomId, event.eventId);
 
     // Trigger natural live demo reply in Raymond Reddington's DM
     if (input.roomId === ROOM_IDS.reddington && input.content.msgtype !== 'm.notice') {
@@ -302,6 +303,8 @@ export class MockMatrixAdapter implements MatrixClientAdapter {
   }
 
   async sendAttachment(input: SendAttachmentInput): Promise<MatrixTimelineEvent> {
+    // Offline the upload fails before anything is in the chat, as against a real server
+    if (isOffline()) throw new Error('No internet connection');
     const objectUrl = URL.createObjectURL(input.file);
     const thumbUrl = input.thumbnailBlob ? URL.createObjectURL(input.thumbnailBlob) : undefined;
     const msgtype =
@@ -737,6 +740,32 @@ export class MockMatrixAdapter implements MatrixClientAdapter {
       },
       editedAt: Date.now(),
     }));
+    this.emit();
+  }
+
+  /** Simulates the Matrix server's ack (sent), then the other side reading it (read) */
+  private simulateDelivery(roomId: RoomId, eventId: EventId): void {
+    window.setTimeout(() => {
+      this.patchEvent(roomId, eventId, (e) => ({ ...e, status: 'sent' }));
+      this.emit();
+    }, 180);
+
+    window.setTimeout(() => {
+      this.patchEvent(roomId, eventId, (e) => ({ ...e, status: 'read' }));
+      this.emit();
+    }, 750);
+  }
+
+  async resendMessage(roomId: RoomId, eventId: EventId): Promise<void> {
+    if (isOffline()) throw new Error('No internet connection');
+    this.patchEvent(roomId, eventId, (e) => ({ ...e, status: 'sending' }));
+    this.emit();
+    this.simulateDelivery(roomId, eventId);
+  }
+
+  async discardMessage(roomId: RoomId, eventId: EventId): Promise<void> {
+    const list = this.snapshot.timelines[roomId] ?? [];
+    this.snapshot.timelines[roomId] = list.filter((e) => e.eventId !== eventId);
     this.emit();
   }
 

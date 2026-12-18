@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Bookmark, Check, CheckCheck, Clock, Layers, Megaphone } from 'lucide-react';
+import { AlertCircle, Bookmark, Check, CheckCheck, Clock, Layers, Megaphone } from 'lucide-react';
 import { useMatrixMedia } from '../hooks/useMatrixMedia';
 import type { DeliveryStatus, RoomKind } from '../types/matrix';
 import { getAvatarGradient, getInitials } from '../utils/format';
@@ -75,6 +75,7 @@ export function Avatar({
 export function DeliveryTicks({ status }: { status?: DeliveryStatus }) {
   if (!status) return null;
   if (status === 'sending') return <Clock size={12} strokeWidth={2.2} aria-label="Sending" />;
+  if (status === 'failed') return <AlertCircle size={14} strokeWidth={2.4} className="delivery-failed" aria-label="Not sent" />;
   if (status === 'sent') return <Check size={14} strokeWidth={2.4} aria-label="Sent" />;
   return <CheckCheck size={14} strokeWidth={2.4} aria-label="Read" />;
 }

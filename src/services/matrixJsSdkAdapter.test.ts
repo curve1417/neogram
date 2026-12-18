@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { EventId, RoomId } from '../types/matrix';
 import type { MatrixSession } from './sessionStorage';
 
 // A stand-in for matrix-js-sdk: the client records what it is asked, the IndexedDB store records
@@ -8,11 +9,14 @@ const sdk = vi.hoisted(() => {
   const clients: Array<Record<string, ReturnType<typeof vi.fn>>> = [];
   const stores: Array<{ opts: Record<string, unknown>; startup: ReturnType<typeof vi.fn> }> = [];
   const state = { storeStartupFails: false, cryptoFails: false };
+  // The chat of the sending tests: its local copies of sent messages, by transaction id
+  const localCopies = new Map<string, { status: string; getId: () => string }>();
   const names = (...keys: string[]) => Object.fromEntries(keys.map((k) => [k, k]));
   return {
     clients,
     stores,
     state,
+    localCopies,
     module: {
       createClient: vi.fn((opts: Record<string, unknown>) => {
         const client = {
@@ -25,6 +29,19 @@ const sdk = vi.hoisted(() => {
           stopClient: vi.fn(),
           removeAllListeners: vi.fn(),
           clearStores: vi.fn(async () => {}),
+          makeTxnId: vi.fn(() => 'txn1'),
+          // Like matrix-js-sdk: the local copy is in the chat before the server answers
+          sendEvent: vi.fn(async (_roomId: string, _type: string, _content: unknown, txnId: string) => {
+            localCopies.set(txnId, { status: 'sending', getId: () => `~!room:${txnId}` });
+            return { event_id: '$sent' };
+          }),
+          getRoom: vi.fn(() => ({
+            getEventForTxnId: (txnId: string) => localCopies.get(txnId),
+            findEventById: (id: string) => [...localCopies.values()].find((ev) => ev.getId() === id),
+            getLiveTimeline: () => ({ getEvents: () => [...localCopies.values()] }),
+          })),
+          resendEvent: vi.fn(async () => ({ event_id: '$sent' })),
+          cancelPendingEvent: vi.fn(),
         };
         clients.push(client);
         return client;
@@ -47,6 +64,7 @@ const sdk = vi.hoisted(() => {
       RoomMemberEvent: names('Typing'),
       MatrixEventEvent: names('Decrypted'),
       UserEvent: names('Presence'),
+      EventStatus: { NOT_SENT: 'not_sent', SENDING: 'sending', ENCRYPTING: 'encrypting', QUEUED: 'queued', SENT: 'sent', CANCELLED: 'cancelled' },
     },
   };
 });
@@ -62,6 +80,7 @@ vi.mock('matrix-js-sdk/lib/crypto-api/index.js', () => ({
 }));
 
 const { MatrixJsSdkAdapter } = await import('./matrixJsSdkAdapter');
+const { MessageNotSentError } = await import('./sendFailure');
 
 const session: MatrixSession = {
   baseUrl: 'https://matrix.example.org',
@@ -78,6 +97,7 @@ beforeEach(() => {
   sdk.stores.length = 0;
   sdk.state.storeStartupFails = false;
   sdk.state.cryptoFails = false;
+  sdk.localCopies.clear();
   vi.clearAllMocks();
   // jsdom has no IndexedDB; the stand-in store never touches it, the adapter only checks it is there
   vi.stubGlobal('indexedDB', {});
@@ -139,5 +159,58 @@ describe('MatrixJsSdkAdapter on this device', () => {
     expect(client.clearStores).toHaveBeenCalledWith({ cryptoDatabasePrefix: 'neogram-crypto-DEVICE1' });
     // Stopped before clearing: the SDK refuses to clear the stores of a running client
     expect(client.stopClient.mock.invocationCallOrder[0]).toBeLessThan(client.clearStores.mock.invocationCallOrder[0]);
+  });
+});
+
+describe('MatrixJsSdkAdapter sending', () => {
+  const room: RoomId = '!room:example.org';
+  // matrix-js-sdk's local ids start with ~, not $: the adapter passes them on as they are
+  const localId = (txnId: string) => `~!room:${txnId}` as unknown as EventId;
+  const text = { roomId: room, content: { msgtype: 'm.text' as const, body: 'Hi' } };
+
+  it('says a message stays in the chat as not sent when the server refuses it after its local copy', async () => {
+    const adapter = new MatrixJsSdkAdapter(session);
+    await adapter.start();
+    sdk.clients[0].sendEvent.mockImplementationOnce(async (_r: string, _t: string, _c: unknown, txnId: string) => {
+      sdk.localCopies.set(txnId, { status: 'not_sent', getId: () => `~!room:${txnId}` });
+      throw new Error('Connection lost');
+    });
+
+    const sent = adapter.sendMessage(text);
+    await expect(sent).rejects.toBeInstanceOf(MessageNotSentError);
+    await expect(sent).rejects.toThrow('Connection lost');
+    adapter.stop();
+  });
+
+  it('passes on an error from before there was a local copy, so the text can be given back', async () => {
+    const adapter = new MatrixJsSdkAdapter(session);
+    await adapter.start();
+    sdk.clients[0].sendEvent.mockRejectedValueOnce(new Error('Not connected'));
+
+    const sent = adapter.sendMessage(text);
+    await expect(sent).rejects.toThrow('Not connected');
+    await expect(sent).rejects.not.toBeInstanceOf(MessageNotSentError);
+    adapter.stop();
+  });
+
+  it('sends a not-sent message again, or throws it away, and leaves others alone', async () => {
+    const adapter = new MatrixJsSdkAdapter(session);
+    await adapter.start();
+    const client = sdk.clients[0];
+    const failed = { status: 'not_sent', getId: () => '~!room:txn9' };
+    const onItsWay = { status: 'sending', getId: () => '~!room:txn8' };
+    sdk.localCopies.set('txn9', failed);
+    sdk.localCopies.set('txn8', onItsWay);
+
+    await adapter.resendMessage(room, localId('txn9'));
+    expect(client.resendEvent).toHaveBeenCalledWith(failed, expect.anything());
+    await adapter.resendMessage(room, localId('txn8'));
+    expect(client.resendEvent).toHaveBeenCalledTimes(1);
+
+    await adapter.discardMessage(room, localId('txn8'));
+    expect(client.cancelPendingEvent).not.toHaveBeenCalled();
+    await adapter.discardMessage(room, localId('txn9'));
+    expect(client.cancelPendingEvent).toHaveBeenCalledWith(failed);
+    adapter.stop();
   });
 });

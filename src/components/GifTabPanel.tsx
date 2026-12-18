@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { DEMO_ONLY } from '../config/hosting';
+import { isKeptAsNotSent, sendErrorReason } from '../services/sendFailure';
 import { useChatStore } from '../store/useChatStore';
 import { useMatrixMedia } from '../hooks/useMatrixMedia';
 import {
@@ -248,7 +249,8 @@ export function GifTabPanel({ onSentGif }: GifTabPanelProps) {
       });
       onSentGif();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to send GIF');
+      if (isKeptAsNotSent(err)) onSentGif();
+      showToast(`GIF not sent: ${sendErrorReason(err)}`);
     } finally {
       setSendingId(null);
     }

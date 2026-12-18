@@ -54,9 +54,10 @@ import {
   readImageDimensions,
   readVideoMetadata,
 } from '../services/matrixMedia';
+import { isKeptAsNotSent, sendErrorReason } from '../services/sendFailure';
 import { parseTelegramStickerLink } from '../services/telegramStickers';
 import { useChatStore } from '../store/useChatStore';
-import type { MatrixRoom, MatrixTimelineEvent } from '../types/matrix';
+import type { MatrixRoom, MatrixTimelineEvent, RoomId } from '../types/matrix';
 import { getLastEventPreview } from '../utils/format';
 import { withShortcut } from '../utils/shortcuts';
 import {
@@ -663,6 +664,22 @@ export function Composer({ room, events }: ComposerProps) {
 
   const handleSubmit = async () => {
     if (!canSend) return;
+    const typed = text;
+    try {
+      await submitTypedText();
+    } catch (err) {
+      // The message is in the chat with a red mark, and Retry and Delete on it
+      if (isKeptAsNotSent(err)) {
+        showToast(`Not sent: ${sendErrorReason(err)}. Tap the red mark to try again`);
+        return;
+      }
+      // Nothing reached the chat: the text comes back, to send again, unless something new was typed
+      setText((current) => current || typed);
+      showToast(`Not sent: ${sendErrorReason(err)}`);
+    }
+  };
+
+  const submitTypedText = async () => {
     notifyTyping(room.roomId, false);
     setHasSelection(false);
     if (editingEvent) {
@@ -1476,6 +1493,20 @@ export function Composer({ room, events }: ComposerProps) {
     });
   };
 
+  /** A voice message that did not reach the chat stays as a draft, to send again, instead of being lost */
+  const keepVoiceAfterFailedSend = (
+    err: unknown,
+    roomId: RoomId,
+    draft: NonNullable<typeof voiceDraft>,
+  ) => {
+    if (isKeptAsNotSent(err)) {
+      showToast(`Not sent: ${sendErrorReason(err)}. Tap the red mark to try again`);
+      return;
+    }
+    setVoiceDraft(roomId, draft);
+    showToast(`Voice message not sent: ${sendErrorReason(err)}. It is kept as a draft`);
+  };
+
   const sendVoiceDraft = async () => {
     if (!voiceDraft || uploading) return;
     resetConfirmDiscard();
@@ -1495,6 +1526,8 @@ export function Composer({ room, events }: ComposerProps) {
           durationSec: draft.durationSec,
           waveform: draft.waveform,
         });
+      } catch (err) {
+        keepVoiceAfterFailedSend(err, room.roomId, draft);
       } finally {
         setUploading(false);
       }
@@ -1638,6 +1671,15 @@ export function Composer({ room, events }: ComposerProps) {
                 mimeType: mimeType.split(';')[0],
                 kind: 'audio',
                 isVoice: true,
+                durationSec: dur,
+                waveform,
+              });
+            } catch (err) {
+              keepVoiceAfterFailedSend(err, targetRoom, {
+                blob,
+                previewUrl: URL.createObjectURL(blob),
+                mimeType: mimeType.split(';')[0],
+                ext,
                 durationSec: dur,
                 waveform,
               });

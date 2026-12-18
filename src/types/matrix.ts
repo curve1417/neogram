@@ -423,7 +423,8 @@ export interface ReadReceiptEntry {
   ts: number;
 }
 
-export type DeliveryStatus = 'sending' | 'sent' | 'read';
+/** failed: the server never got it; it stays here with Retry and Delete */
+export type DeliveryStatus = 'sending' | 'sent' | 'read' | 'failed';
 
 export interface MatrixTimelineEvent {
   eventId: EventId;
