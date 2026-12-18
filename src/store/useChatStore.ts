@@ -64,6 +64,7 @@ import {
   saveNotificationPrefs,
   type NotificationPrefs,
 } from '../services/notifications';
+import { loadChatPrefs, saveChatPrefs, type ChatPrefs } from '../services/chatPrefs';
 import { classifyBridgedContact } from '../utils/bridgedAccounts';
 import { revealTimelineEvent } from '../utils/timelineNavigator';
 
@@ -400,6 +401,7 @@ interface ChatState {
   roomVersions: { default: string; available: RoomVersionInfo[] } | null;
   appearanceOpen: boolean;
   storageUsageOpen: boolean;
+  settingsOpen: boolean;
   loginModalOpen: boolean;
   securityModalOpen: boolean;
   shortcutsOpen: boolean;
@@ -415,6 +417,7 @@ interface ChatState {
   pendingForward: { sourceRoomId: RoomId; eventIds: EventId[] } | null;
   incomingShare: IncomingShare | null;
   notificationPrefs: NotificationPrefs;
+  chatPrefs: ChatPrefs;
   contextMenu: ContextMenuState | null;
 
   // Search
@@ -503,6 +506,7 @@ interface ChatState {
   setNewChatOpen: (open: boolean) => void;
   setAppearanceOpen: (open: boolean) => void;
   setStorageUsageOpen: (open: boolean) => void;
+  setSettingsOpen: (open: boolean) => void;
   setLoginModalOpen: (open: boolean) => void;
   setSecurityModalOpen: (open: boolean) => void;
   setShortcutsOpen: (open: boolean) => void;
@@ -608,6 +612,7 @@ interface ChatState {
   ) => Promise<void>;
   forwardSelectedMessages: (targetRoomId: RoomId) => Promise<void>;
   setNotificationPrefs: (patch: Partial<NotificationPrefs>) => void;
+  setChatPrefs: (patch: Partial<ChatPrefs>) => void;
   toggleReaction: (roomId: RoomId, eventId: EventId, emoji: string) => Promise<void>;
   toggleChecklistItem: (roomId: RoomId, eventId: EventId, itemId: string) => Promise<void>;
   togglePinEvent: (roomId: RoomId, eventId: EventId) => Promise<void>;
@@ -924,6 +929,7 @@ export const useChatStore = create<ChatState>((set, get) => {
     roomVersions: null,
     appearanceOpen: false,
     storageUsageOpen: false,
+    settingsOpen: false,
     loginModalOpen: LIVE_ONLY && !initialSession,
     securityModalOpen: false,
     shortcutsOpen: false,
@@ -939,6 +945,7 @@ export const useChatStore = create<ChatState>((set, get) => {
     pendingForward: null,
     incomingShare: null,
     notificationPrefs: loadNotificationPrefs(),
+    chatPrefs: loadChatPrefs(),
     contextMenu: null,
 
     globalSearchQuery: '',
@@ -1234,6 +1241,7 @@ export const useChatStore = create<ChatState>((set, get) => {
       set({ newChatOpen, ...(newChatOpen ? {} : { newChatSpaceId: null, newChatMode: null }) }),
     setAppearanceOpen: (appearanceOpen) => set({ appearanceOpen }),
     setStorageUsageOpen: (storageUsageOpen) => set({ storageUsageOpen }),
+    setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
     // A sign-in-only build has nothing to show behind the sign-in form, so it stays open until signed in
     setLoginModalOpen: (loginModalOpen) => set({ loginModalOpen: loginModalOpen || (LIVE_ONLY && !get().session) }),
     setSecurityModalOpen: (securityModalOpen) => set({ securityModalOpen }),
@@ -2189,6 +2197,11 @@ export const useChatStore = create<ChatState>((set, get) => {
       const next = { ...get().notificationPrefs, ...patch };
       saveNotificationPrefs(next);
       set({ notificationPrefs: next });
+    },
+    setChatPrefs: (patch) => {
+      const next = { ...get().chatPrefs, ...patch };
+      saveChatPrefs(next);
+      set({ chatPrefs: next });
     },
 
     toggleReaction: async (roomId, eventId, emoji) => {

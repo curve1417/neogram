@@ -166,6 +166,7 @@ export function Composer({ room, events }: ComposerProps) {
   const setEditingEvent = useChatStore((s) => s.setEditingEvent);
   const setVoiceDraft = useChatStore((s) => s.setVoiceDraft);
   const sendMessage = useChatStore((s) => s.sendMessage);
+  const keepKeyboardOpen = useChatStore((s) => s.chatPrefs.keepKeyboardOpen);
   const sendSticker = useChatStore((s) => s.sendSticker);
   const recordRecentEmoji = useChatStore((s) => s.recordRecentEmoji);
   const sendAttachment = useChatStore((s) => s.sendAttachment);
@@ -2515,7 +2516,16 @@ export function Composer({ room, events }: ComposerProps) {
           <button
             type="button"
             className="composer-action-fab ready"
-            onClick={() => void handleSubmit()}
+            // A tap on the button would take the focus from the message field, and a phone then puts
+            // its keyboard away. Unless that is turned off in Settings, the field keeps the focus
+            onMouseDown={(e) => {
+              if (keepKeyboardOpen) e.preventDefault();
+            }}
+            onClick={() => {
+              if (keepKeyboardOpen) textareaRef.current?.focus();
+              else textareaRef.current?.blur();
+              void handleSubmit();
+            }}
             aria-label={editingEvent ? 'Save edited message' : 'Send message'}
             title={editingEvent ? 'Save edit (Enter)' : 'Send (Enter)'}
           >
