@@ -74,6 +74,21 @@ runs:
         cp -R build/Build/Products/Release-iphoneos/App.app Payload/
         zip -qry "$IPA_NAME" Payload
 
+    # Neogram only shows up in the share sheet when the .ipa carries the extension, and an .ipa
+    # without it looks and installs like any other. Listing what was packaged and then failing on its
+    # absence keeps a green run from handing out an app that cannot appear in the share sheet
+    - name: Check that the .ipa carries the Share Extension
+      shell: bash
+      env:
+        IPA_NAME: ${{ inputs.ipa_name }}
+      run: |
+        echo "App extensions in $IPA_NAME:"
+        unzip -l "$IPA_NAME" | grep -E 'PlugIns/.*\.appex/' || true
+        unzip -l "$IPA_NAME" | grep -q 'PlugIns/ShareExtension.appex/ShareExtension' || {
+          echo "::error::No Share Extension in $IPA_NAME: Neogram would not be in the share sheet"
+          exit 1
+        }
+
     # Uploaded as the bare file, not zipped, so the download is the .ipa itself. Without the archive
     # the artifact takes the file's name.
     - uses: actions/upload-artifact@v7

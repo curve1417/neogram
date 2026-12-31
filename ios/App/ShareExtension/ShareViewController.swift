@@ -3,11 +3,12 @@ import UniformTypeIdentifiers
 
 /// Neogram in the iOS share sheet. Copies what was shared (photos, videos, files, links, text) into
 /// the App Group and notes it under `share-target-data` in the group's UserDefaults, in the shape the
-/// share-target plugin reads. The next time Neogram comes to the front, the plugin hands it to the
-/// web app, which asks which chat to send it to (src/services/shareTarget.ts), as on Android.
+/// share-target plugin reads. It then asks iOS to open Neogram, which takes the share the moment it
+/// comes to the front and asks which chat to send it to (src/services/shareTarget.ts), as on Android.
 ///
-/// The extension does not open Neogram itself: iOS gives share extensions no supported way to do
-/// that, so it says where to continue instead.
+/// Opening the app is the part iOS does not really allow: `NSExtensionContext.open` is documented for
+/// the Today widget, and in a share extension it normally answers false. `openNeogram()` tries that,
+/// then the undocumented route below, and the card says where to continue when neither works.
 final class ShareViewController: UIViewController {
     private let card = UIView()
     private let spinner = UIActivityIndicatorView(style: .medium)
@@ -56,7 +57,61 @@ final class ShareViewController: UIViewController {
         pending["files"] = (pending["files"] as? [[String: String]] ?? []) + received.files
         defaults.set(pending, forKey: NeogramAppGroup.sharedDataKey)
 
+        showWaiting(message: "Opening Neogram…")
+        if await openNeogram() { return }
         show(message: "Added to Neogram. Open Neogram to choose the chat to send it to.")
+    }
+
+    // MARK: - Opening Neogram
+
+    /// Neogram is sideloaded rather than reviewed by Apple here, so the undocumented route costs
+    /// nothing: when iOS refuses it, the card in this sheet still says where to continue
+    private enum Launch {
+        static let triesPrivateOpen = true
+    }
+
+    /// Brings Neogram to the front, so it takes the share from the App Group at once. True when the
+    /// documented route said yes, which is the cue that there is no sheet to show any more
+    private func openNeogram() async -> Bool {
+        guard let url = URL(string: "neogram://share") else { return false }
+        if let context = extensionContext, await Self.open(context, url) {
+            extensionContext?.completeRequest(returningItems: nil)
+            return true
+        }
+        if Launch.triesPrivateOpen { _ = tryPrivateOpen(url) }
+        return false
+    }
+
+    /// The documented route. The answer does not always come when the URL cannot be opened, hence the
+    /// timeout
+    private static func open(_ context: NSExtensionContext, _ url: URL) async -> Bool {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            var answered = false
+            let answer: (Bool) -> Void = { opened in
+                guard !answered else { return }
+                answered = true
+                continuation.resume(returning: opened)
+            }
+            context.open(url, completionHandler: answer)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { answer(false) }
+        }
+    }
+
+    /// The undocumented one: the `UIApplication` at the end of the responder chain, asked to open the
+    /// URL. It answers nothing, so whether it worked shows only when Neogram appears. The `/share` in
+    /// the URL is what makes the share-target plugin look for a waiting share straight away rather
+    /// than at the next app launch
+    private func tryPrivateOpen(_ url: URL) -> Bool {
+        let selector = NSSelectorFromString("openURL:")
+        var responder: UIResponder? = self
+        while let current = responder {
+            if current.responds(to: selector) {
+                _ = current.perform(selector, with: url)
+                return true
+            }
+            responder = current.next
+        }
+        return false
     }
 
     /// Takes one shared item: a photo, video or file as a copy in the App Group, a link or text as text
@@ -201,6 +256,15 @@ final class ShareViewController: UIViewController {
             stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 20),
             stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -20),
         ])
+    }
+
+    @MainActor
+    private func showWaiting(message: String) {
+        spinner.isHidden = false
+        spinner.startAnimating()
+        doneButton.isHidden = true
+        messageLabel.text = message
+        messageLabel.textColor = .secondaryLabel
     }
 
     @MainActor

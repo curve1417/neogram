@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Bookmark, Lock, Search, Share2, X } from 'lucide-react';
 import { useChatStore, type IncomingShare } from '../store/useChatStore';
 import type { RoomId } from '../types/matrix';
+import { rememberSharedChat } from '../services/shareTargetMemory';
 import { Avatar } from './Avatar';
 
 /** "2 photos and a video", "a file", … for the header of the share */
@@ -32,6 +33,7 @@ export function ShareTargetModal() {
   const timelines = useChatStore((s) => s.timelines);
   const setIncomingShare = useChatStore((s) => s.setIncomingShare);
   const shareIntoRoom = useChatStore((s) => s.shareIntoRoom);
+  const showToast = useChatStore((s) => s.showToast);
 
   const [query, setQuery] = useState('');
 
@@ -66,7 +68,32 @@ export function ShareTargetModal() {
     });
   }, [rooms, timelines, query]);
 
-  if (!share) return null;
+  // A share from another app goes straight to the chat the last one went to, which is the difference
+  // between sharing being a chore and being one tap: Neogram was opened by the share, so it would
+  // otherwise ask a question the answer is almost always the same for. A share whose chat is gone, or
+  // that came from somewhere else, still asks
+  const autoRoom = useMemo(() => {
+    if (!share || share.targetRoomId || !share.preferredRoomId) return null;
+    return (
+      rooms.find(
+        (r) => r.roomId === share.preferredRoomId && !r.readOnly && !r.archived && !r.tombstone
+      ) ?? null
+    );
+  }, [share, rooms]);
+
+  // Once per share: React runs an effect twice in development, and two shares in a row to the same
+  // chat each get their own picker mount
+  const autoRoomHandled = useRef<RoomId | null>(null);
+  useEffect(() => {
+    if (!autoRoom || autoRoomHandled.current === autoRoom.roomId) return;
+    autoRoomHandled.current = autoRoom.roomId;
+    const name = autoRoom.roomKind === 'saved' ? 'Saved Messages' : autoRoom.name;
+    rememberSharedChat(autoRoom.roomId);
+    shareIntoRoom(autoRoom.roomId);
+    showToast(`Ready to send in ${name}`);
+  }, [autoRoom, shareIntoRoom, showToast]);
+
+  if (!share || autoRoom) return null;
 
   const previewText = share.text.length > 140 ? `${share.text.slice(0, 140)}…` : share.text;
 
@@ -129,7 +156,10 @@ export function ShareTargetModal() {
                 role="option"
                 aria-selected={false}
                 className="forward-room-row"
-                onClick={() => shareIntoRoom(r.roomId)}
+                onClick={() => {
+                  rememberSharedChat(r.roomId);
+                  shareIntoRoom(r.roomId);
+                }}
               >
                 {r.roomKind === 'saved' ? (
                   <span className="forward-saved-avatar" aria-hidden="true">

@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import type { SharedFile, ShareReceivedEvent } from '@capgo/capacitor-share-target';
 import { useChatStore } from '../store/useChatStore';
+import { lastSharedChat } from './shareTargetMemory';
 
 /**
  * Reads one shared file as a File. On Android the plugin has copied it into the app's cache and
@@ -30,7 +31,9 @@ async function receiveShare(event: ShareReceivedEvent) {
   // shows anyway
   const text = (event.texts ?? []).map((t) => t.trim()).filter(Boolean).join('\n');
   if (files.length === 0 && !text) return;
-  setIncomingShare({ files, text });
+  // The chat the last share went to, if any: ShareTargetModal opens it straight away instead of
+  // asking which chat, and falls back to asking when it is gone
+  setIncomingShare({ files, text, preferredRoomId: lastSharedChat() ?? undefined });
 }
 
 /**

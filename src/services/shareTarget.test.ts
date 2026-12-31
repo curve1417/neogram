@@ -23,6 +23,11 @@ vi.mock('@capgo/capacitor-share-target', () => ({
 vi.mock('../store/useChatStore', () => ({
   useChatStore: { getState: () => ({ setIncomingShare: mocks.setIncomingShare, showToast: mocks.showToast }) },
 }));
+// The chat the last share went to, which the modal opens instead of asking
+vi.mock('./shareTargetMemory', () => ({
+  lastSharedChat: () => '!hq:example.org',
+  rememberSharedChat: vi.fn(),
+}));
 
 const { listenForSharedContent } = await import('./shareTarget');
 
@@ -64,5 +69,14 @@ describe('shareTarget', () => {
 
     await vi.waitFor(() => expect(mocks.showToast).toHaveBeenCalledWith('Some shared files could not be read'));
     expect(mocks.setIncomingShare).not.toHaveBeenCalled();
+  });
+
+  it('passes on the chat the last share went to, so the picker can be skipped', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => answer(200)));
+    await share('photo.jpg', 'image/jpeg');
+
+    await vi.waitFor(() => expect(mocks.setIncomingShare).toHaveBeenCalled());
+    const shared = mocks.setIncomingShare.mock.calls[0][0] as { preferredRoomId?: string };
+    expect(shared.preferredRoomId).toBe('!hq:example.org');
   });
 });
