@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Bookmark, Lock, Search, Share2, X } from 'lucide-react';
 import { useChatStore, type IncomingShare } from '../store/useChatStore';
 import type { RoomId } from '../types/matrix';
@@ -33,7 +33,6 @@ export function ShareTargetModal() {
   const timelines = useChatStore((s) => s.timelines);
   const setIncomingShare = useChatStore((s) => s.setIncomingShare);
   const shareIntoRoom = useChatStore((s) => s.shareIntoRoom);
-  const showToast = useChatStore((s) => s.showToast);
 
   const [query, setQuery] = useState('');
 
@@ -48,7 +47,13 @@ export function ShareTargetModal() {
     return () => window.removeEventListener('keydown', onKey);
   }, [setIncomingShare]);
 
-  // The chats the user can write in, Saved Messages first, then the most recently active
+  // The chat the last share went to, when the share came from the share sheet. It comes first, which
+  // is the whole convenience: sharing the same way twice is one tap on the first row, but which chat
+  // it goes to stays a choice rather than something the last share decides quietly
+  const lastRoomId = share?.preferredRoomId ?? null;
+
+  // The chats the user can write in: the last one shared to first, then Saved Messages, then the most
+  // recently active
   const targetRooms = useMemo(() => {
     const q = query.trim().toLowerCase();
     const writable = rooms.filter((r) => !r.readOnly && !r.archived && !r.tombstone);
@@ -62,38 +67,15 @@ export function ShareTargetModal() {
       : writable;
     const lastTs = (roomId: RoomId) => timelines[roomId]?.[timelines[roomId].length - 1]?.originServerTs ?? 0;
     return [...filtered].sort((a, b) => {
+      if (a.roomId === lastRoomId) return -1;
+      if (b.roomId === lastRoomId) return 1;
       if (a.roomKind === 'saved' && b.roomKind !== 'saved') return -1;
       if (b.roomKind === 'saved' && a.roomKind !== 'saved') return 1;
       return lastTs(b.roomId) - lastTs(a.roomId);
     });
-  }, [rooms, timelines, query]);
+  }, [rooms, timelines, query, lastRoomId]);
 
-  // A share from another app goes straight to the chat the last one went to, which is the difference
-  // between sharing being a chore and being one tap: Neogram was opened by the share, so it would
-  // otherwise ask a question the answer is almost always the same for. A share whose chat is gone, or
-  // that came from somewhere else, still asks
-  const autoRoom = useMemo(() => {
-    if (!share || share.targetRoomId || !share.preferredRoomId) return null;
-    return (
-      rooms.find(
-        (r) => r.roomId === share.preferredRoomId && !r.readOnly && !r.archived && !r.tombstone
-      ) ?? null
-    );
-  }, [share, rooms]);
-
-  // Once per share: React runs an effect twice in development, and two shares in a row to the same
-  // chat each get their own picker mount
-  const autoRoomHandled = useRef<RoomId | null>(null);
-  useEffect(() => {
-    if (!autoRoom || autoRoomHandled.current === autoRoom.roomId) return;
-    autoRoomHandled.current = autoRoom.roomId;
-    const name = autoRoom.roomKind === 'saved' ? 'Saved Messages' : autoRoom.name;
-    rememberSharedChat(autoRoom.roomId);
-    shareIntoRoom(autoRoom.roomId);
-    showToast(`Ready to send in ${name}`);
-  }, [autoRoom, shareIntoRoom, showToast]);
-
-  if (!share || autoRoom) return null;
+  if (!share) return null;
 
   const previewText = share.text.length > 140 ? `${share.text.slice(0, 140)}…` : share.text;
 
@@ -181,6 +163,9 @@ export function ShareTargetModal() {
                         {' · '}
                         <Lock size={10} style={{ verticalAlign: -1 }} /> E2EE
                       </>
+                    )}
+                    {r.roomId === lastRoomId && (
+                      <span style={{ color: 'var(--accent)' }}> · Last used</span>
                     )}
                   </span>
                 </span>

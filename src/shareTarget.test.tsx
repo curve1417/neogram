@@ -50,8 +50,9 @@ describe('Sharing into Neogram from another app', () => {
     expect(useChatStore.getState().incomingShare).toBeNull();
   });
 
-  // Sharing the same way twice should not ask the same question twice
-  it('opens the chat the last share went to without asking', async () => {
+  // Sharing the same way twice should not need a search through the list, but which chat it goes to
+  // stays a choice: the last one is first, not chosen
+  it('puts the chat the last share went to first, and still asks', async () => {
     render(<App />);
     await screen.findAllByText('Saved Messages');
 
@@ -60,26 +61,24 @@ describe('Sharing into Neogram from another app', () => {
     rememberSharedChat(hq!.roomId);
 
     const doc = new File(['%PDF-1.7'], 'plan.pdf', { type: 'application/pdf' });
-    act(() =>
-      useChatStore.getState().setIncomingShare({
-        files: [doc],
-        text: 'https://matrix.org',
-        preferredRoomId: hq!.roomId,
-      })
-    );
+    act(() => useChatStore.getState().setIncomingShare({ files: [doc], text: '', preferredRoomId: hq!.roomId }));
 
+    const picker = await screen.findByRole('dialog', { name: 'Share to…' });
+    const first = within(picker).getAllByRole('option')[0];
+    expect(first.textContent).toContain('Neogram HQ');
+    expect(first.textContent).toContain('Last used');
+
+    fireEvent.click(first);
     await waitFor(() => expect(useChatStore.getState().activeRoomId).toBe(hq!.roomId));
-    expect(screen.queryByRole('dialog', { name: 'Share to…' })).toBeNull();
-    const input = screen.getByRole('textbox', { name: 'Message input' }) as HTMLTextAreaElement;
-    expect(input.value).toContain('https://matrix.org');
+    expect(useChatStore.getState().incomingShare).toBeNull();
     await waitFor(() =>
       expect(useChatStore.getState().pendingAttachments.map((a) => a.filename)).toEqual(['plan.pdf']),
     );
 
-    // The remembered chat is a guess, so the picker is one tap away in the send dialog
+    // And the send dialog still offers the other chat, without going back through the list
     fireEvent.click(screen.getByRole('button', { name: 'Change' }));
-    const picker = await screen.findByRole('dialog', { name: 'Share to…' });
-    expect(within(picker).getByText('a file')).toBeTruthy();
+    const again = await screen.findByRole('dialog', { name: 'Share to…' });
+    expect(within(again).getByText('a file')).toBeTruthy();
   });
 
   it('asks again when the chat the last share went to is gone', async () => {
@@ -95,5 +94,7 @@ describe('Sharing into Neogram from another app', () => {
 
     const picker = await screen.findByRole('dialog', { name: 'Share to…' });
     expect(within(picker).getByText('Text')).toBeTruthy();
+    expect(within(picker).queryByText('Last used')).toBeNull();
+    expect(within(picker).getAllByRole('option')[0].textContent).toContain('Saved Messages');
   });
 });

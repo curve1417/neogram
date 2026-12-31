@@ -98,11 +98,11 @@ on a Mac or PC) signs it with your own Apple ID and installs it. With a free App
 The app comes with a Share Extension (`ios/App/ShareExtension`), so Neogram is in the share sheet of
 other apps. It counts as a second app ID: a free Apple ID can register 10 app IDs a week. What is
 shared waits in an App Group that the app and the extension share. The extension then asks iOS to open
-Neogram (`neogram://share`), which iOS does not really allow a share extension to do: when that fails,
-the extension says so and the share is taken the next time Neogram is opened. It goes to the chat the
-last share went to, which is what makes sharing the same way twice one tap; the first share, and any
-later one to a different chat, asks which chat. AltStore renames the App Group for your Apple ID when
-it installs the app; the app looks up the name it ended up with
+Neogram (`neogram://share`). The documented way to do that is for a Today widget and answers false in
+a share extension, so the extension also asks around the API that iOS keeps from extensions, and the
+app comes to the front by itself. Which chat the share goes to is still a choice rather than whatever
+the last share picked: the picker comes up with that chat first, marked "Last used". AltStore renames
+the App Group for your Apple ID when it installs the app; the app looks up the name it ended up with
 (`ios/App/Shared/NeogramAppGroup.swift`).
 
 On a Mac with Xcode you can also build it yourself:
@@ -143,9 +143,9 @@ live mode are two implementations of it.
 - Live location is only sent while the app is open on screen, not from the background.
 - Importing a Telegram sticker pack by link is not available (see below).
 - The iOS app is not signed and not in the App Store; it is installed by sideloading (see above).
-- Sharing to Neogram on iOS does not always open Neogram by itself: iOS gives share extensions no
-  supported way to do that. The extension tries anyway, and when that fails, open Neogram afterwards:
-  the share is waiting, in the chat the last one went to.
+- Sharing to Neogram on iOS opens Neogram through an API that iOS does not document for share
+  extensions, so a later iOS version can stop it: the share is kept either way, and opens the chat
+  picker the next time the app is started by hand.
 
 **Everywhere**
 

@@ -77,25 +77,37 @@ final class ShareViewController: UIViewController {
     /// Brings Neogram to the front, so it takes the share from the App Group at once. True when the
     /// documented route said yes, which is the cue that there is no sheet to show any more
     private func openNeogram() async -> Bool {
-        let started = Date()
         guard let url = URL(string: "neogram://share") else { return false }
         var notes: [String] = []
         var opened = false
         if let context = extensionContext { opened = await Self.open(context, url) }
         if opened {
-            extensionContext?.completeRequest(returningItems: nil)
+            finish()
             return true
         }
         notes.append("context.open: no")
-        if Launch.triesPrivateOpen { notes.append(tryPrivateOpen(url)) }
+        var reachedAnything = false
+        if Launch.triesPrivateOpen {
+            let routes = tryPrivateOpen(url)
+            reachedAnything = routes.contains(": yes")
+            notes.append(routes)
+        }
         showDiagnostics(notes.joined(separator: " · "))
-        // Long enough to be seen: the documented route can answer in the same run-loop turn, and the
-        // card would otherwise say "Opening Neogram…" and replace it before anything is drawn
-        let shown = Date().timeIntervalSince(started)
-        if shown < 0.6 {
-            try? await Task.sleep(nanoseconds: UInt64((0.6 - shown) * 1_000_000_000))
+
+        // "Opening Neogram…" stays up long enough to be seen, and the sheet then closes itself when
+        // the app looks like it came forward, instead of waiting there to be dismissed by hand
+        try? await Task.sleep(nanoseconds: 600_000_000)
+        if reachedAnything, hostWentToBackground {
+            finish()
+            return true
         }
         return false
+    }
+
+    /// The extension's scene goes to the background when the app it belongs to comes to the front,
+    /// which is what the opens above aim at. It is a guess, so a wrong one only leaves the sheet up
+    private var hostWentToBackground: Bool {
+        viewIfLoaded?.window?.windowScene?.activationState == .background
     }
 
     /// The documented route. The answer does not always come when the URL cannot be opened, hence the
