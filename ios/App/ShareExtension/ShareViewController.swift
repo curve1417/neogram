@@ -13,6 +13,7 @@ final class ShareViewController: UIViewController {
     private let card = UIView()
     private let spinner = UIActivityIndicatorView(style: .medium)
     private let messageLabel = UILabel()
+    private let debugLabel = UILabel()
     private let doneButton = UIButton(type: .system)
 
     override func viewDidLoad() {
@@ -68,17 +69,32 @@ final class ShareViewController: UIViewController {
     /// nothing: when iOS refuses it, the card in this sheet still says where to continue
     private enum Launch {
         static let triesPrivateOpen = true
+        /// The build number and what was tried, in the card: this is how the routes above are
+        /// checked on a phone without a cable. Temporary
+        static let showsDiagnostics = true
     }
 
     /// Brings Neogram to the front, so it takes the share from the App Group at once. True when the
     /// documented route said yes, which is the cue that there is no sheet to show any more
     private func openNeogram() async -> Bool {
+        let started = Date()
         guard let url = URL(string: "neogram://share") else { return false }
-        if let context = extensionContext, await Self.open(context, url) {
+        var notes: [String] = []
+        var opened = false
+        if let context = extensionContext { opened = await Self.open(context, url) }
+        if opened {
             extensionContext?.completeRequest(returningItems: nil)
             return true
         }
-        if Launch.triesPrivateOpen { _ = tryPrivateOpen(url) }
+        notes.append("context.open: no")
+        if Launch.triesPrivateOpen { notes.append(tryPrivateOpen(url)) }
+        showDiagnostics(notes.joined(separator: " · "))
+        // Long enough to be seen: the documented route can answer in the same run-loop turn, and the
+        // card would otherwise say "Opening Neogram…" and replace it before anything is drawn
+        let shown = Date().timeIntervalSince(started)
+        if shown < 0.6 {
+            try? await Task.sleep(nanoseconds: UInt64((0.6 - shown) * 1_000_000_000))
+        }
         return false
     }
 
@@ -97,21 +113,60 @@ final class ShareViewController: UIViewController {
         }
     }
 
-    /// The undocumented one: the `UIApplication` at the end of the responder chain, asked to open the
-    /// URL. It answers nothing, so whether it worked shows only when Neogram appears. The `/share` in
-    /// the URL is what makes the share-target plugin look for a waiting share straight away rather
-    /// than at the next app launch
-    private func tryPrivateOpen(_ url: URL) -> Bool {
-        let selector = NSSelectorFromString("openURL:")
+    /// The undocumented ones, in the order they are worth trying. None of them answers whether it
+    /// worked, so all this reports is which of them was reachable. The `/share` in the URL is what
+    /// makes the share-target plugin look for a waiting share straight away rather than at the next
+    /// app launch
+    private func tryPrivateOpen(_ url: URL) -> String {
+        var reached: [String] = []
+        let openURL = NSSelectorFromString("openURL:")
+
+        // The UIApplication at the end of the responder chain, if a share extension has one
         var responder: UIResponder? = self
         while let current = responder {
-            if current.responds(to: selector) {
-                _ = current.perform(selector, with: url)
-                return true
+            if current.responds(to: openURL) {
+                _ = current.perform(openURL, with: url)
+                reached.append("chain: yes")
+                break
             }
             responder = current.next
         }
-        return false
+        if reached.isEmpty { reached.append("chain: none") }
+
+        // UIApplication.shared, reached around the fact that an extension may not name it
+        let sharedSelector = NSSelectorFromString("sharedApplication")
+        if let applicationClass = NSClassFromString("UIApplication") {
+            let classObject = applicationClass as AnyObject
+            if classObject.responds(to: sharedSelector),
+               let application = classObject.perform(sharedSelector)?.takeUnretainedValue() as? NSObject,
+               application.responds(to: openURL) {
+                _ = application.perform(openURL, with: url)
+                reached.append("shared: yes")
+            } else {
+                reached.append("shared: none")
+            }
+        } else {
+            reached.append("shared: no class")
+        }
+
+        // LSApplicationWorkspace, the private service that opens one app from another
+        let workspaceSelector = NSSelectorFromString("defaultWorkspace")
+        let openSensitive = NSSelectorFromString("openSensitiveURL:withOptions:")
+        if let workspaceClass = NSClassFromString("LSApplicationWorkspace") {
+            let classObject = workspaceClass as AnyObject
+            if classObject.responds(to: workspaceSelector),
+               let workspace = classObject.perform(workspaceSelector)?.takeUnretainedValue() as? NSObject,
+               workspace.responds(to: openSensitive) {
+                _ = workspace.perform(openSensitive, with: url, with: nil)
+                reached.append("workspace: yes")
+            } else {
+                reached.append("workspace: none")
+            }
+        } else {
+            reached.append("workspace: no class")
+        }
+
+        return reached.joined(separator: " · ")
     }
 
     /// Takes one shared item: a photo, video or file as a copy in the App Group, a link or text as text
@@ -234,6 +289,14 @@ final class ShareViewController: UIViewController {
         messageLabel.textAlignment = .center
         messageLabel.numberOfLines = 0
 
+        // Temporary: which build this is, and what opening Neogram tried
+        debugLabel.font = .preferredFont(forTextStyle: .caption1)
+        debugLabel.textColor = .tertiaryLabel
+        debugLabel.textAlignment = .center
+        debugLabel.numberOfLines = 0
+        debugLabel.isHidden = !Launch.showsDiagnostics
+        debugLabel.text = "build \(Self.buildNumber)"
+
         spinner.startAnimating()
 
         doneButton.setTitle("Done", for: .normal)
@@ -241,7 +304,7 @@ final class ShareViewController: UIViewController {
         doneButton.isHidden = true
         doneButton.addTarget(self, action: #selector(finish), for: .touchUpInside)
 
-        let stack = UIStackView(arrangedSubviews: [title, spinner, messageLabel, doneButton])
+        let stack = UIStackView(arrangedSubviews: [title, spinner, messageLabel, debugLabel, doneButton])
         stack.axis = .vertical
         stack.spacing = 14
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -256,6 +319,16 @@ final class ShareViewController: UIViewController {
             stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 20),
             stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -20),
         ])
+    }
+
+    @MainActor
+    private func showDiagnostics(_ text: String) {
+        guard Launch.showsDiagnostics else { return }
+        debugLabel.text = "build \(Self.buildNumber)\n" + text
+    }
+
+    private static var buildNumber: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
     }
 
     @MainActor
